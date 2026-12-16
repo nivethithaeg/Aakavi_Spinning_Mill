@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Attendance exceptions{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Attendance exceptions since {{ since|num }}</h1></div>
+<div class="card"><table class="table table-sm"><thead><tr><th>Date</th><th>Employee</th><th>Department</th><th>Status</th><th>In</th><th>Out</th><th>Exception</th></tr></thead><tbody>
+{% for a in rows %}<tr><td><a href="{% url 'rec_detail' 'attendance' a.pk %}">{{ a.date|num }}</a></td><td>{{ a.employee }}</td><td>{{ a.employee.department }}</td><td>{{ a.get_status_display }}</td><td>{{ a.in_time|default:"" }}</td><td>{{ a.out_time|default:"" }}</td>
+<td>{% if a.missing_punch %}<span class="badge bg-warning text-dark">Missing punch</span> {% endif %}{% if a.late_minutes %}<span class="badge bg-light text-dark border">Late {{ a.late_minutes }} min</span> {% endif %}{% if a.early_exit_minutes %}<span class="badge bg-light text-dark border">Early exit {{ a.early_exit_minutes }} min</span> {% endif %}{% if not a.approved %}<span class="badge bg-secondary">Not approved</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="text-muted">No exceptions.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

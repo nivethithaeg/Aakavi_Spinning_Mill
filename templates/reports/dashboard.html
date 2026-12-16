@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Group dashboard <span class="text-muted fw-normal fs-6">{{ today|num }} · all units</span></h1>
+  {% include "core/_export.html" %}</div>
+
+<div class="row g-2 mb-3">
+  <div class="col-12 col-md-4"><a class="tile hero"{% if production_url %} href="{{ production_url }}?date_from={{ mstart|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"{% endif %}>
+    <div class="label">Yarn production month to date (kg)</div><div class="value">{{ production.month|num:0 }}</div>
+    <div class="sub">Today {{ production.today|num:0 }} kg · Spinning {{ production.spun|num:0 }} kg this month</div></a></div>
+  <div class="col-12 col-md-8"><a class="card h-100 card-link-box"{% if production_url %} href="{{ production_url }}?date_from={{ trend_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"{% endif %}><div class="card-header">Daily yarn production, last 30 days (kg)</div>
+    <div class="card-body py-1"><div class="chart" id="trend"></div></div></a></div>
+</div>
+
+<div class="row g-2 mb-3">
+  {% for label, url, value in stock %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile"{% if url %} href="{{ url }}"{% endif %}><div class="label">Closing {{ label }}</div><div class="value">{% if value is None %}—{% else %}{{ value|num:0 }}{% endif %}</div><div class="sub">{% if value is None %}Source not set yet{% else %}All units{% endif %}</div></a></div>
+  {% endfor %}
+</div>
+<div class="row g-2 mb-3">
+  {% for label, url, kgs in party_stock %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url url %}?pending=yes"><div class="label">With {{ label }} parties (kg)</div><div class="value">{{ kgs|num:0 }}</div><div class="sub">Pending kgs</div></a></div>
+  {% endfor %}
+  {% if sales %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'sales_list' %}?date_from={{ today|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"><div class="label">Sales today (Rs)</div><div class="value">{{ sales.today|default:0|num:0 }}</div><div class="sub">{{ sales.count }} invoice{{ sales.count|pluralize }} · {{ sales.kgs|default:0|num:0 }} kg</div></a></div>
+  {% endif %}{% if expenses %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'expense_list' %}?date_from={{ today|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}&amp;status=POSTED"><div class="label">Expenses today (Rs)</div><div class="value">{{ expenses.today|default:0|num:0 }}</div><div class="sub">Month to date {{ expenses.month|default:0|num:0 }}</div></a></div>
+  {% endif %}{% if sales %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'sales_list' %}?date_from={{ mstart|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"><div class="label">Revenue this month (Rs)</div><div class="value">{{ sales.month|default:0|num:0 }}</div><div class="sub">Today {{ sales.today|default:0|num:0 }} · FY {{ sales.year|default:0|num:0 }}</div></a></div>
+  {% endif %}{% if receivable %}
+  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'receivable' %}"><div class="label">Outstanding receivables (Rs)</div><div class="value">{{ receivable.total|num:0 }}</div><div class="sub">{{ receivable.parties }} part{{ receivable.parties|pluralize:"y,ies" }} · {{ receivable.bills }} bill{{ receivable.bills|pluralize }}</div></a></div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{{ trend|json_script:"trendData" }}
+<script>
+ERPChart.render(document.getElementById("trend"), JSON.parse(document.getElementById("trendData").textContent), {label: "Daily yarn production, last 30 days", unit: "kg"});
+</script>
+{% endblock %}

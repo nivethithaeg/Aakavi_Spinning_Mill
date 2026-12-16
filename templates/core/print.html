@@ -1,0 +1,27 @@
+{% load erp %}<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ obj.doc_no }}</title>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 12px; margin: 24px; color: #111; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 14px; margin: 4px 0 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .head { display: flex; justify-content: space-between; border-bottom: 2px solid #16325c; padding-bottom: 8px; margin-bottom: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; margin-bottom: 12px; }
+  .k { color: #555; font-size: 10px; } table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { border: 1px solid #999; padding: 4px 6px; } th { background: #eef2f7; text-align: left; } .num { text-align: right; }
+  .sign { display: flex; justify-content: space-between; margin-top: 60px; } .sign div { border-top: 1px solid #333; width: 28%; text-align: center; padding-top: 4px; }
+  @media print { .noprint { display: none; } body { margin: 8mm; } }
+</style></head>
+<body onload="window.print()">
+<button class="noprint" onclick="window.print()">Print</button>
+<div class="head">
+  <div><h1>{{ company }}</h1><div>{{ obj.unit.name }}{% if obj.unit.address %}, {{ obj.unit.address }}{% endif %}</div>{% if obj.unit.gstin %}<div>GSTIN: {{ obj.unit.gstin }}</div>{% endif %}</div>
+  <div style="text-align:right"><h2>{{ dt.title }}</h2><div><b>{{ obj.doc_no }}</b></div><div>Date: {{ obj.date|num }}</div><div>Status: {{ obj.get_status_display }}</div></div>
+</div>
+<div class="grid">{% for k, v in header %}<div><div class="k">{{ k }}</div><div>{{ v|num }}</div></div>{% endfor %}</div>
+{% if lines %}<table><thead><tr><th>#</th>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in lines %}<tr><td>{{ forloop.counter }}</td>{% for v in r %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endfor %}
+{% if totals %}<tr><td colspan="{{ cols|length }}"><b>Total</b> (qty {{ totals.qty|num }}) taxable {{ totals.amount|num:2 }} + tax {{ totals.tax|num:2 }}</td><td class="num"><b>{{ totals.total|num:2 }}</b></td></tr>{% endif %}
+</tbody></table>{% endif %}
+{% for title, rows in panels %}<h3 style="font-size:12px;margin-top:14px">{{ title }}</h3><table>{% for k, v in rows %}<tr><td>{{ k }}</td><td class="num">{{ v|num }}</td></tr>{% endfor %}</table>{% endfor %}
+{% if obj.remarks %}<p><b>Remarks:</b> {{ obj.remarks }}</p>{% endif %}
+<div class="sign"><div>Prepared by ({{ obj.created_by|default:"" }})</div><div>Checked / approved ({{ obj.approved_by|default:"" }})</div><div>Receiver's signature</div></div>
+</body></html>

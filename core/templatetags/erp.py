@@ -1,0 +1,79 @@
+import datetime
+from decimal import Decimal
+
+from django import template
+from django.utils.html import format_html
+
+register = template.Library()
+
+STATUS_CLASS = {"DRAFT": "secondary", "SUBMITTED": "warning text-dark", "APPROVED": "info text-dark", "POSTED": "success",
+                "CANCELLED": "dark", "REVERSED": "danger"}
+
+
+@register.filter
+def num(v, places=None):
+    """Thousand separators, no trailing zeros."""
+    if v is None or v == "":
+        return ""
+    if isinstance(v, bool):
+        return "Yes" if v else "No"
+    if isinstance(v, (int, float, Decimal)):
+        d = Decimal(str(v))
+        if places is not None:
+            d = d.quantize(Decimal(1).scaleb(-int(places)))
+            return f"{d:,.{int(places)}f}"
+        s = f"{d:,.3f}".rstrip("0").rstrip(".")
+        return "0" if s in ("-0", "") else s
+    if isinstance(v, datetime.datetime):
+        return v.strftime("%d-%m-%Y %H:%M")
+    if isinstance(v, datetime.date):
+        return v.strftime("%d-%m-%Y")
+    return v
+
+
+@register.filter
+def isnum(v):
+    return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool)
+
+
+@register.filter
+def status_badge(obj):
+    s = getattr(obj, "status", "")
+    label = obj.get_status_display() if hasattr(obj, "get_status_display") else s
+    return format_html('<span class="badge bg-{}">{}</span>', STATUS_CLASS.get(s, "secondary"), label)
+
+
+PAY_BADGE = {"PAID": ("pay-paid", "bi-check-circle-fill"), "UNPAID": ("pay-unpaid", "bi-x-circle-fill"),
+             "CHEQUE": ("pay-cheque", "bi-hourglass-split")}
+
+
+@register.filter
+def list_status(obj):
+    """Status cell in list pages. Expenses show their payment status (Paid / Unpaid / Cheque)."""
+    ps = getattr(obj, "payment_status", None)
+    if ps not in PAY_BADGE:
+        return status_badge(obj)
+    cls, icon = PAY_BADGE[ps]
+    return format_html('<span class="sev {}"><i class="bi {}"></i> {}</span>', cls, icon,
+                       obj.get_payment_status_display())
+
+
+@register.filter
+def get(d, k):
+    try:
+        return d.get(k)
+    except AttributeError:
+        return None
+
+
+@register.filter
+def neg(v):
+    try:
+        return v < 0
+    except TypeError:
+        return False
+
+
+@register.filter
+def startswith(s, prefix):
+    return str(s).startswith(prefix)

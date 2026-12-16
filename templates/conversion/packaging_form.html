@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'packaging_list' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% for field in form %}{% include "core/_field.html" %}{% endfor %}
+    <div class="col-6 col-md-4 col-xl-3"><label class="form-label small mb-0" for="pkPending">Pending</label>
+      <input id="pkPending" class="form-control form-control-sm bg-light fw-bold" readonly tabindex="-1">
+      <div class="form-text small">All given to this conversion, less what the received bags used</div></div>
+  </div></div></div>
+  <datalist id="conversionNames">{% for n in names %}<option value="{{ n }}"></option>{% endfor %}</datalist>
+  <button class="btn btn-primary">Save</button>
+</form>
+{{ balances|json_script:"pkBalances" }}
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var balances = JSON.parse(document.getElementById("pkBalances").textContent);
+  var el = function (id) { return document.getElementById(id); };
+  var ids = ["id_conversion_name", "id_packaging_material", "id_quantity"];
+  function calc() {
+    var key = el(ids[0]).value.trim().replace(/\s+/g, " ").toLowerCase(), material = el(ids[1]).value, qty = parseInt(el(ids[2]).value, 10);
+    var before = (balances[key] || {})[material] || 0;
+    el("pkPending").value = material && qty ? (before + qty).toLocaleString("en-IN") : "";
+  }
+  ids.forEach(function (id) { el(id).addEventListener("input", calc); el(id).addEventListener("change", calc); });
+  calc();
+})();
+</script>{% endblock %}

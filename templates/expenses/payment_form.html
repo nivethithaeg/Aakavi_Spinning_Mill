@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'payment_list' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% url 'payment_name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" %}
+    {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.mode %}
+    <div class="col-12 m-0"></div>
+    <div class="col-12 col-md-4 col-xl-3"><div class="small" id="typeLabel">Receipt / Payment <span class="text-danger">*</span></div>
+      <div class="btn-group btn-group-sm w-100" role="group" aria-labelledby="typeLabel">
+        <input type="radio" class="btn-check" name="entry_type" id="type_receipt" value="Receipt" required {% if form.entry_type.value == "Receipt" %}checked{% endif %}>
+        <label class="btn btn-outline-success" for="type_receipt"><i class="bi bi-arrow-down-left"></i> Receipt</label>
+        <input type="radio" class="btn-check" name="entry_type" id="type_payment" value="Payment" required {% if form.entry_type.value == "Payment" %}checked{% endif %}>
+        <label class="btn btn-outline-danger" for="type_payment"><i class="bi bi-arrow-up-right"></i> Payment</label>
+      </div>{{ form.entry_type.errors }}</div>
+    <div class="col-12 col-md-6 col-xl-4" id="payAmount"><label class="form-label small mb-0" for="id_amount"><span id="payLabel">Amount</span> (Rs) <span class="text-danger">*</span></label>
+      {{ form.amount }}<div class="form-text small" id="payHint"></div>{{ form.amount.errors }}</div>
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{{ balances|json_script:"payBalances" }}
+{% endblock %}

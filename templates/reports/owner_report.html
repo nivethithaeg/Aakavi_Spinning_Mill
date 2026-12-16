@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Daily owner report{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Daily owner report - {{ today|num }}</h1>
+  <button class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
+<p class="small text-muted">Generated {{ generated|num }}. Every figure links to the underlying records. Also sent by e-mail each morning (management command <code>send_owner_report</code>).</p>
+<div class="card mb-3"><div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th>Metric</th>{% for u, d in units %}<th class="num">{{ u.code }}</th>{% endfor %}<th class="num">Consolidated</th></tr></thead><tbody>
+  <tr><td><a href="{% url 'report' 'production' %}?date_from={{ today|date:'Y-m-d' }}&group=unit__code&group=count__code">Production today (kg)</a></td>{% for u, d in units %}<td class="num">{{ d.prod_today|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ prod_today|num:0 }}</td></tr>
+  <tr><td>Production MTD (kg)</td>{% for u, d in units %}<td class="num">{{ d.prod_mtd|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ prod_mtd|num:0 }}</td></tr>
+  <tr><td><a href="{% url 'report' 'wastage' %}">Wastage MTD % ({{ waste_basis_label }})</a></td>{% for u, d in units %}<td class="num">{{ d.waste_mtd_pct }}</td>{% endfor %}<td class="num fw-semibold">{{ waste_mtd_pct }}</td></tr>
+  {% for label, type, qty in stock %}<tr><td><a href="{% url 'report' 'stock' %}?item_type={{ type }}">Closing {{ label|lower }}</a></td>{% for u, d in units %}{% for l2, t2, q2 in d.stock %}{% if t2 == type %}<td class="num">{{ q2|num:0 }}</td>{% endif %}{% endfor %}{% endfor %}<td class="num fw-semibold">{{ qty|num:0 }}</td></tr>{% endfor %}
+  <tr><td>With parties (kg)</td>{% for u, d in units %}<td class="num">{{ d.stock_party|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ stock_party|num:0 }}</td></tr>
+  <tr><td>In transit (kg)</td>{% for u, d in units %}<td class="num">{{ d.stock_transit|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ stock_transit|num:0 }}</td></tr>
+  <tr><td><a href="{% url 'doc_list' 'invoice' %}">Sales today (Rs)</a></td>{% for u, d in units %}<td class="num">{{ d.sales_today_value|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ sales_today_value|num:0 }}</td></tr>
+  <tr><td><a href="{% url 'doc_list' 'expense' %}">Expenses today (Rs)</a></td>{% for u, d in units %}<td class="num">{{ d.exp_today|num:0 }}</td>{% endfor %}<td class="num fw-semibold">{{ exp_today|num:0 }}</td></tr>
+  <tr><td>Headcount / present</td>{% for u, d in units %}<td class="num">{{ d.headcount }} / {{ d.present|num }}</td>{% endfor %}<td class="num fw-semibold">{{ headcount }} / {{ present|num }}</td></tr>
+</tbody></table></div></div>
+<div class="card"><div class="card-header">Alerts requiring attention ({{ alerts|length }})</div><table class="table table-sm"><tbody>
+{% for sev, area, msg, url in alerts %}<tr><td style="width:110px">{% include "reports/_sev.html" %}</td><td>{{ area }}</td><td><a href="{{ url }}">{{ msg }}</a></td></tr>{% empty %}<tr><td>No alerts.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

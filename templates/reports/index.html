@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Reports</h1></div>
+<p class="small text-muted">All reports filter by date range, unit (top bar), item, count, party, department and machine where applicable, and export to Excel, PDF or CSV.</p>
+<div class="row g-3">
+{% for group, items in groups.items %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-header">{{ group }}</div>
+    <div class="list-group list-group-flush">{% for r in items %}<a class="list-group-item list-group-item-action small" href="{% url 'report' r.key %}">{{ r.title }}</a>{% endfor %}
+    {% if group == 'Inventory' %}<a class="list-group-item list-group-item-action small" href="{% url 'stock_ledger' %}">Stock ledger (transaction drill-down)</a>{% endif %}</div>
+  </div></div>
+{% endfor %}
+</div>
+{% endblock %}

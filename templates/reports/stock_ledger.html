@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Stock ledger{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Stock ledger</h1>
+  <div class="btn-group no-print"><a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&export=xlsx">Excel</a><a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&export=pdf">PDF</a></div></div>
+<p class="small text-muted">Every stock balance in the ERP is the sum of these posted rows. Select an item to see a running balance.</p>
+<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0">Unit</label><select name="unit" class="form-select form-select-sm"><option value="">All</option>{% for u in units %}<option value="{{ u.pk }}" {% if g.unit == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.code }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Item type</label><select name="item_type" class="form-select form-select-sm"><option value="">All</option>{% for k, v in types %}<option value="{{ k }}" {% if g.item_type == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Item</label><select name="item" class="form-select form-select-sm"><option value="">All</option>{% for i in items %}<option value="{{ i.pk }}" {% if g.item == i.pk|stringformat:'s' %}selected{% endif %}>{{ i.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Count</label><select name="count" class="form-select form-select-sm"><option value="">All</option>{% for c in counts %}<option value="{{ c.pk }}" {% if g.count == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.code }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Lot</label><input name="lot" value="{{ g.lot }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0">Location</label><select name="location" class="form-select form-select-sm"><option value="">All</option>{% for k, v in locations %}<option value="{{ k }}" {% if g.location == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Party</label><select name="party" class="form-select form-select-sm"><option value="">All</option>{% for p in parties %}<option value="{{ p.pk }}" {% if g.party == p.pk|stringformat:'s' %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Txn type</label><select name="txn_type" class="form-select form-select-sm"><option value="">All</option>{% for k, v in txn_types %}<option value="{{ k }}" {% if g.txn_type == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">From</label><input type="date" name="date_from" value="{{ g.date_from }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0">To</label><input type="date" name="date_to" value="{{ g.date_to }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><button class="btn btn-sm btn-primary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover">
+  <thead><tr><th>Date</th><th>Unit</th><th>Document</th><th>Type</th><th>Item</th><th>Count</th><th>Lot</th><th>Location</th><th>Party</th><th class="num">Qty</th><th class="num">Pkgs</th>{% if show_running %}<th class="num">Balance</th>{% endif %}</tr></thead><tbody>
+  {% if opening is not None %}<tr class="total"><td colspan="9">Opening balance</td><td class="num">{{ opening|num }}</td><td></td>{% if show_running %}<td class="num">{{ opening|num }}</td>{% endif %}</tr>{% endif %}
+  {% for m, run in rows %}<tr class="{% if m.is_reversal %}table-warning{% endif %}"><td>{{ m.date|num }}</td><td>{{ m.unit.code }}</td><td><a href="{% url 'doc_detail' m.doc_key m.doc_id %}">{{ m.doc_no }}</a></td><td>{{ m.get_txn_type_display }}{% if m.is_reversal %} (rev){% endif %}</td><td>{{ m.item }}</td><td>{{ m.count|default:"" }}</td><td>{{ m.lot }}</td><td>{{ m.get_location_display }}</td><td>{{ m.party|default:"" }}</td><td class="num {% if m.qty|neg %}neg{% endif %}">{{ m.qty|num }}</td><td class="num">{{ m.packages }}</td>{% if show_running %}<td class="num">{{ run|num }}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="12" class="text-muted text-center py-3">No movements.</td></tr>{% endfor %}
+  <tr class="total"><td colspan="9">Net movement shown</td><td class="num">{{ total|num }}</td><td></td>{% if show_running %}<td></td>{% endif %}</tr>
+</tbody></table></div></div>
+{% if truncated %}<p class="small text-danger">Showing first 5,000 rows - narrow the filters or export.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ title }}</h1>
+  <div class="d-flex gap-1 no-print">
+    {% if can_create %}<a href="{{ create_url }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
+    {% include "core/_export.html" %}
+  </div>
+</div>
+<form class="card card-body py-2 mb-2 filters no-print" method="get">
+  <div class="row g-2 align-items-end">
+    <div class="col-auto"><label class="form-label small mb-0">Search</label><input name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="No., text..."></div>
+    {% if is_doc or has_date %}
+    <div class="col-auto"><label class="form-label small mb-0">From</label><input type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
+    <div class="col-auto"><label class="form-label small mb-0">To</label><input type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
+    {% endif %}
+    {% if is_doc %}
+    <div class="col-auto"><label class="form-label small mb-0">Status</label>
+      <select name="status" class="form-select form-select-sm"><option value="">All</option>
+        {% for k, v in statuses %}<option value="{{ k }}" {% if request.GET.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    {% for f in filters %}
+    <div class="col-auto"><label class="form-label small mb-0">{{ f.label }}</label>
+      <select name="{{ f.name }}" class="form-select form-select-sm"><option value="">All</option>
+        {% for k, v in f.options %}<option value="{{ k }}" {% if f.value == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select></div>
+    {% endfor %}
+    <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+  </div>
+</form>
+<div class="card">
+  <div class="table-responsive table-scroll">
+    <table class="table table-sm table-hover align-middle">
+      <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}{% if row_actions %}<th class="no-print">Actions</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for obj, vals, edit_ok, delete_ok in rows %}
+        <tr style="cursor:pointer" onclick="location.href='{% if is_doc %}{% url 'doc_detail' dt.key obj.pk %}{% else %}{% url 'rec_detail' dt.key obj.pk %}{% endif %}'">
+          {% for v in vals %}
+            {% if forloop.last and is_doc %}<td>{{ obj|list_status }}</td>
+            {% elif forloop.counter0 == bill_col %}<td class="text-nowrap" onclick="event.stopPropagation()">
+              {% if obj.bill %}<a href="{{ obj.bill.url }}" target="_blank" class="btn btn-sm btn-outline-success py-0" title="View bill"><i class="bi bi-file-earmark-check"></i> View</a>
+              {% elif can_create %}<form method="post" enctype="multipart/form-data" action="{% url 'doc_action' dt.key obj.pk 'bill' %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <label class="btn btn-sm btn-outline-primary py-0 mb-0" title="Upload bill (PDF or photo)"><i class="bi bi-upload"></i> Upload
+                  <input type="file" name="bill" accept=".pdf,image/*" capture="environment" hidden onchange="this.form.submit()"></label></form>
+              {% else %}<span class="text-muted small">None</span>{% endif %}</td>
+            {% else %}<td class="{% if v|isnum %}num{% endif %}">{% if forloop.first %}<a href="{% if is_doc %}{% url 'doc_detail' dt.key obj.pk %}{% else %}{% url 'rec_detail' dt.key obj.pk %}{% endif %}">{{ v|num }}</a>{% else %}{{ v|num }}{% endif %}</td>{% endif %}
+          {% endfor %}
+          {% if row_actions %}<td class="text-nowrap no-print" style="cursor:default" onclick="event.stopPropagation()">
+            {% if edit_ok %}<a href="{% if is_doc %}{% url 'doc_edit' dt.key obj.pk %}{% else %}{% url 'rec_edit' dt.key obj.pk %}{% endif %}" class="btn btn-sm btn-outline-primary py-0" title="Edit" aria-label="Edit {{ obj }}"><i class="bi bi-pencil"></i></a>{% endif %}
+            {% if delete_ok %}<form method="post" class="d-inline" action="{% if is_doc %}{% url 'doc_action' dt.key obj.pk 'delete' %}{% else %}{% url 'rec_action' dt.key obj.pk 'delete' %}{% endif %}" data-confirm="Delete {{ obj }}? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0" title="Delete" aria-label="Delete {{ obj }}"><i class="bi bi-trash"></i></button></form>{% endif %}</td>{% endif %}
+        </tr>
+      {% empty %}<tr><td colspan="{% if row_actions %}{{ columns|length|add:1 }}{% else %}{{ columns|length }}{% endif %}" class="text-center text-muted py-4">No records.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <div class="card-footer d-flex justify-content-between small no-print">
+    <span>{{ page.paginator.count }} records · page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    <span>{% if page.has_previous %}<a href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}
+      {% if page.has_next %}<a class="ms-3" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}</span>
+  </div>{% endif %}
+</div>
+{% endblock %}

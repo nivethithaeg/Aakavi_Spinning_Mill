@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>
+  <div class="d-flex gap-1 no-print">
+    {% if can_edit %}<a href="{% url 'wastage_entry_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
+    {% include "core/_export.html" %}
+  </div></div>
+<div class="card card-body py-2 mb-2 d-inline-block" id="normsCard">
+  <div class="fs-5 fw-semibold">Norms: {{ norm }}%</div>
+  <div class="small text-muted">Wastage allowed per day and unit = Autoconer Kgs (Production entries) × {{ norm }}%</div>
+</div>
+<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_unit">Unit</label><select id="f_unit" name="unit" class="form-select form-select-sm"><option value="">All</option>{% for code, label in units %}<option value="{{ code }}" {% if request.GET.unit == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_dept">Department</label><select id="f_dept" name="department" class="form-select form-select-sm"><option value="">All</option>{% for d in departments %}<option {% if request.GET.department == d.name %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_cat">Category</label><select id="f_cat" name="category" class="form-select form-select-sm"><option value="">All</option>{% for c in categories %}<option {% if request.GET.category == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
+  <thead><tr><th>Date</th><th>Unit</th><th>Department</th><th>Category</th><th class="num">Kgs</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.department_id }}</td><td>{{ o.category_id }}</td><td class="num">{% if o.excess %}<span class="sev sev-serious" title="{{ o.excess.message }}"><i class="bi bi-exclamation-triangle-fill"></i> Above norms</span> {% endif %}{{ o.kgs|num }}</td>
+    {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'wastage_entry_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
+      {% if can_delete %}<form method="post" action="{% url 'wastage_entry_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
+  {% if page.object_list %}<tr class="total"><td colspan="4">Total ({{ page.paginator.count }} records)</td><td class="num">{{ total|num }}</td>{% if can_edit %}<td></td>{% endif %}</tr>{% endif %}
+  </tbody></table></div>
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
+</div>
+{% endblock %}

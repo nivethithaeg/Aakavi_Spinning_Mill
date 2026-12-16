@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Biometric import{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Biometric punch import</h1></div>
+<div class="card card-body" style="max-width:640px">
+  <p class="small">Upload the CSV exported from the biometric device with columns <code>device_id,date,in_time,out_time</code> (date as YYYY-MM-DD, times as HH:MM). Late arrival, early exit, half-day and overtime are calculated from the employee's shift. Approved records are never overwritten.</p>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <input type="file" name="file" accept=".csv" class="form-control form-control-sm mb-2" required>
+    <button class="btn btn-sm btn-primary">Import punches</button>
+  </form>
+  <p class="small text-muted mt-2 mb-0">Direct device API integration depends on the brand/model confirmed in the discovery workshop; this file import works with any device that can export CSV.</p>
+</div>
+{% if result %}<div class="card mt-3"><div class="card-header">{{ result.ok }} record(s) imported, {{ result.errors|length }} problem(s)</div><ul class="small mb-0">{% for e in result.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}

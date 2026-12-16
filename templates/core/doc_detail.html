@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}{{ obj.doc_no }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ dt.title }} <span class="text-muted">{{ obj.doc_no }}</span> {{ obj|status_badge }}
+    {% if obj.correction_of %}<span class="badge bg-light text-dark border">Correction of {{ obj.correction_of }}</span>{% endif %}
+    {% if obj.closed_at and obj.status == 'POSTED' %}<span class="badge bg-secondary">Closed</span>{% endif %}</h1>
+  <div class="d-flex flex-wrap gap-1 no-print">
+    <a href="{% url 'doc_list' dt.key %}" class="btn btn-sm btn-link">All {{ dt.plural|lower }}</a>
+    {% if can_edit %}<a href="{% url 'doc_edit' dt.key obj.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> Edit</a>{% endif %}
+    {% if can_delete %}<form method="post" action="{% url 'doc_action' dt.key obj.pk 'delete' %}" data-confirm="Delete {{ obj }}? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Delete</button></form>{% endif %}
+    <a href="{% url 'doc_print' dt.key obj.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-printer"></i> Print</a>
+    {% for code, label, style, needs_reason in actions %}
+      {% if needs_reason %}
+        <button class="btn btn-sm btn-{{ style }}" data-bs-toggle="modal" data-bs-target="#act-{{ code }}">{{ label }}</button>
+      {% else %}
+        <form method="post" action="{% url 'doc_action' dt.key obj.pk code %}">{% csrf_token %}<button class="btn btn-sm btn-{{ style }}">{{ label }}</button></form>
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% for code, label, style, needs_reason in actions %}{% if needs_reason %}
+<div class="modal fade" id="act-{{ code }}" tabindex="-1"><div class="modal-dialog"><form class="modal-content" method="post" action="{% url 'doc_action' dt.key obj.pk code %}">{% csrf_token %}
+  <div class="modal-header"><h6 class="modal-title">{{ label }} {{ obj.doc_no }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    {% if code == 'reverse' %}<p class="small">Reversal writes opposite stock and ledger entries dated today. The original stays visible in history.</p>{% endif %}
+    <label class="form-label small">Reason (required)</label><textarea name="reason" class="form-control" required rows="2"></textarea></div>
+  <div class="modal-footer"><button class="btn btn-{{ style }}">{{ label }}</button></div>
+</form></div></div>
+{% endif %}{% endfor %}
+
+{% if links %}<div class="mb-2 no-print">{% for label, url in links %}<a href="{{ url }}" class="btn btn-sm btn-outline-success me-1 mb-1"><i class="bi bi-arrow-right-circle"></i> {{ label }}</a>{% endfor %}</div>{% endif %}
+{% if can_deliver %}
+<form method="post" action="{% url 'doc_action' dt.key obj.pk 'deliver' %}" class="d-flex gap-1 align-items-center mb-2 no-print">{% csrf_token %}
+  <span class="small">Confirm delivery on</span><input type="date" name="delivered_on" class="form-control form-control-sm w-auto"><button class="btn btn-sm btn-outline-success">Mark delivered</button></form>
+{% endif %}
+
+<div class="card mb-3"><div class="card-body">
+  <div class="dl-grid">
+    {% for label, value, f in header %}{% if value != "" %}
+      <div><div class="k">{{ label }}</div><div class="v">{% if f.get_internal_type == 'FileField' %}{% if value %}<a href="{{ value.url }}" target="_blank">View file</a>{% endif %}{% else %}{{ value|num }}{% endif %}</div></div>
+    {% endif %}{% endfor %}
+  </div>
+  <hr class="my-2">
+  <div class="small text-muted">Created by {{ obj.created_by|default:"-" }} on {{ obj.created_at|num }} · last modified by {{ obj.modified_by|default:"-" }} on {{ obj.modified_at|num }}
+    {% if obj.submitted_by %} · submitted by {{ obj.submitted_by }} {{ obj.submitted_at|num }}{% endif %}
+    {% if obj.approved_by %} · approved by {{ obj.approved_by }} {{ obj.approved_at|num }}{% endif %}
+    {% if obj.posted_by %} · posted by {{ obj.posted_by }} {{ obj.posted_at|num }}{% endif %}
+    {% if obj.closed_by %} · {{ obj.get_status_display|lower }} by {{ obj.closed_by }} {{ obj.closed_at|num }}: <b>{{ obj.close_reason }}</b>{% endif %}</div>
+</div></div>
+
+{% for title, rows in panels %}
+<div class="card mb-3"><div class="card-header">{{ title }}</div><div class="card-body py-2"><div class="dl-grid">
+  {% for k, v in rows %}<div><div class="k">{{ k }}</div><div class="v {% if v|neg %}neg{% endif %}">{{ v|num }}</div></div>{% endfor %}
+</div></div></div>
+{% endfor %}
+
+{% if lines %}
+<div class="card mb-3"><div class="card-header">{{ dt.line_title }}</div><div class="table-responsive">
+  <table class="table table-sm"><thead><tr><th>#</th>{% for c in line_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+  {% for row in lines %}<tr><td>{{ forloop.counter }}</td>{% for v in row %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endfor %}
+  {% if totals %}<tr class="total"><td colspan="{{ line_cols|length|add:'-2' }}">Total (qty {{ totals.qty|num }})</td><td class="num">{{ totals.amount|num:2 }} + tax {{ totals.tax|num:2 }}</td><td class="num">{{ totals.total|num:2 }}</td></tr>{% endif %}
+  </tbody></table></div></div>
+{% endif %}
+
+{% if not obj.CORRECTABLE %}
+<div class="row g-3">
+  <div class="col-lg-{% if ledger %}8{% else %}12{% endif %}">
+    <div class="card"><div class="card-header">Stock ledger entries {% if not moves %}<span class="text-muted fw-normal">- none (stock changes only on posting)</span>{% endif %}</div>
+    {% if moves %}<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Unit</th><th>Type</th><th>Item</th><th>Count</th><th>Lot</th><th>Location</th><th>Party</th><th class="num">Qty</th><th class="num">Pkgs</th><th></th></tr></thead><tbody>
+      {% for m in moves %}<tr class="{% if m.is_reversal %}table-warning{% endif %}"><td>{{ m.date|num }}</td><td>{{ m.unit.code }}</td><td>{{ m.get_txn_type_display }}</td><td>{{ m.item }}</td><td>{{ m.count|default:"" }}</td><td>{{ m.lot }}</td><td>{{ m.get_location_display }}</td><td>{{ m.party|default:"" }}</td><td class="num {% if m.qty|neg %}neg{% endif %}">{{ m.qty|num }}</td><td class="num">{{ m.packages|num }}</td><td class="small text-muted">{% if m.is_reversal %}reversal{% endif %} {{ m.remarks }}</td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}</div>
+  </div>
+  {% if ledger %}<div class="col-lg-4"><div class="card"><div class="card-header">Party ledger entries</div><table class="table table-sm"><thead><tr><th>Party</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+    {% for e in ledger %}<tr class="{% if e.is_reversal %}table-warning{% endif %}"><td>{{ e.party }}<div class="small text-muted">{{ e.get_entry_type_display }}{% if e.due_date %} · due {{ e.due_date|num }}{% endif %}</div></td><td class="num">{{ e.debit|num:2 }}</td><td class="num">{{ e.credit|num:2 }}</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+</div>
+{% endif %}
+{% include "core/_attachments_audit.html" %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{{ fs.management_form }}
+{% if fs.non_form_errors %}<div class="alert alert-danger py-1">{{ fs.non_form_errors }}</div>{% endif %}
+<div class="table-responsive">
+<table class="table table-sm lines-table mb-1">
+  <thead><tr>{% for f in fs.empty_form.visible_fields %}{% if f.name != 'DELETE' %}<th class="small">{{ f.label }}</th>{% endif %}{% endfor %}<th class="small">Remove</th></tr></thead>
+  <tbody id="{{ fs.prefix }}-body">
+  {% for form in fs.forms %}
+    <tr>{% for h in form.hidden_fields %}{{ h }}{% endfor %}
+      {% for f in form.visible_fields %}{% if f.name != 'DELETE' %}<td>{{ f }}{{ f.errors }}</td>{% endif %}{% endfor %}
+      <td class="text-center">{% if form.DELETE %}{{ form.DELETE }}{% endif %}{{ form.non_field_errors }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<template id="{{ fs.prefix }}-empty"><tr>{% for h in fs.empty_form.hidden_fields %}{{ h }}{% endfor %}{% for f in fs.empty_form.visible_fields %}{% if f.name != 'DELETE' %}<td>{{ f }}</td>{% endif %}{% endfor %}<td class="text-center">{{ fs.empty_form.DELETE }}</td></tr></template>
+<button type="button" class="btn btn-sm btn-outline-secondary" data-add-row="{{ fs.prefix }}"><i class="bi bi-plus"></i> Add line</button>

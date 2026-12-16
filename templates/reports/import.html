@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Data import{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Data import & opening balances</h1></div>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card"><div class="card-header">Upload CSV</div><div class="card-body">
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <label class="form-label small">What are you importing?</label>
+      <select name="kind" class="form-select form-select-sm mb-2">{% for k, v in imports %}<option value="{{ k }}">{{ v.0 }}</option>{% endfor %}</select>
+      <input type="file" name="file" accept=".csv" class="form-control form-control-sm mb-2" required>
+      <button class="btn btn-sm btn-primary">Import</button>
+    </form>
+    <p class="small text-muted mt-2 mb-0">Masters are created or updated by code. The whole file is rolled back if any row fails. Opening stock creates <b>draft</b> opening-stock documents per unit, which must be submitted and approved like any other stock transaction.</p>
+  </div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header">Templates</div><ul class="list-group list-group-flush">
+    {% for k, v in imports %}<li class="list-group-item small d-flex justify-content-between"><span><b>{{ v.0 }}</b><br><code>{{ v.1|join:", " }}</code></span><a href="?template={{ k }}">Download</a></li>{% endfor %}
+  </ul></div></div>
+</div>
+{% if result %}<div class="card mt-3"><div class="card-header">Result: {{ result.ok }} row(s) imported</div><ul class="small mb-0">{% for e in result.errors %}<li class="text-danger">{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}

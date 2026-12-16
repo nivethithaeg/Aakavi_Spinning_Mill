@@ -1,0 +1,7 @@
+{# Excel, PDF, CSV and Print, with the filters of the page. The view answers ?export= with core.exports.export #}
+<div class="btn-group no-print">
+  <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&amp;export=xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+  <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&amp;export=pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+  <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&amp;export=csv">CSV</a>
+  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()" title="Print" aria-label="Print"><i class="bi bi-printer"></i></button>
+</div>

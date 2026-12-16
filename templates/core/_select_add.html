@@ -1,0 +1,12 @@
+{# Dropdown with "+ Add". Needs: field, add_url, new_label. Optional: below, a template shown under it. Behaviour is in erp.js. #}
+<div class="col-12 col-md-4 col-xl-3" data-add-url="{{ add_url }}">
+  <label class="form-label small mb-0" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+  <div class="input-group input-group-sm">{{ field }}
+    <button type="button" class="btn btn-outline-primary" data-add="open"><i class="bi bi-plus-lg"></i> Add</button></div>
+  <div class="input-group input-group-sm mt-1 d-none" data-add="box">
+    <input class="form-control" data-add="name" maxlength="60" placeholder="{{ new_label }}" aria-label="{{ new_label }}">
+    <button type="button" class="btn btn-primary" data-add="save">Save</button></div>
+  <div class="small text-danger" data-add="error" role="alert"></div>
+  {{ field.errors }}
+  {% if below %}{% include below %}{% endif %}
+</div>

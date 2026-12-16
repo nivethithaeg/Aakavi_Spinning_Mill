@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'production_list' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.unit %}
+    {% url 'yarn_count_add' as add_url %}{% include "core/_select_add.html" with field=form.count new_label="New count" %}
+    {% include "core/_field.html" with field=form.spinning_kgs %}
+    {% include "core/_field.html" with field=form.autoconer_kgs %}
+    {% include "core/_field.html" with field=form.bags %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}

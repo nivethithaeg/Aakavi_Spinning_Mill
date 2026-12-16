@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'purchase_list' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% include "core/_field.html" with field=form.unit %}
+    {% include "core/_field.html" with field=form.date %}
+    {% url 'purchase_option_add' 'supplier' as add_url %}{% include "core/_select_add.html" with field=form.supplier new_label="New supplier" %}
+    {% url 'purchase_option_add' 'item' as add_url %}{% include "core/_select_add.html" with field=form.item new_label="New item" %}
+    {% include "core/_field.html" with field=form.description %}
+    {% include "core/_field.html" with field=form.quantity %}
+    {% include "core/_field.html" with field=form.bag %}
+    {% include "core/_field.html" with field=form.rate %}
+    {% include "core/_field.html" with field=form.gst_percent %}
+    {% url 'purchase_option_add' 'category' as add_url %}{% include "core/_select_add.html" with field=form.category new_label="New category" below="core/_packaging.html" packaging_category="Packaging material" %}
+    {% include "core/_field.html" with field=form.invoice_number %}
+    {% include "core/_field.html" with field=form.remarks %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Attendance entry{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Daily attendance - {{ day|num }}</h1></div>
+<form method="get" class="card card-body py-2 mb-2 filters"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0">Date</label><input type="date" name="date" value="{{ day|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0">Unit</label><select name="unit" class="form-select form-select-sm"><option value="">All my units</option>{% for u in units %}<option value="{{ u.pk }}" {% if unit == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.code }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0">Department</label><select name="department" class="form-select form-select-sm"><option value="">All</option>{% for d in departments %}<option value="{{ d.pk }}" {% if dept == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Load</button></div>
+</div></form>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="department" value="{{ dept }}"><input type="hidden" name="unit" value="{{ unit }}">
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm align-middle">
+  <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Shift</th><th>Status</th><th>In</th><th>Out</th><th>OT h</th><th>Late</th><th>Remarks</th><th></th></tr></thead><tbody>
+  {% for e, a in rows %}<tr>
+    <td>{{ e.code }}</td><td>{{ e.name }}</td><td>{{ e.department }}</td><td>{{ e.shift|default:"" }}</td>
+    <td><select name="st_{{ e.pk }}" class="form-select form-select-sm" style="width:115px">{% for k, v in statuses %}<option value="{{ k }}" {% if a and a.status == k %}selected{% elif not a and k == 'P' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></td>
+    <td><input type="time" name="in_{{ e.pk }}" value="{{ a.in_time|time:'H:i' }}" class="form-control form-control-sm"></td>
+    <td><input type="time" name="out_{{ e.pk }}" value="{{ a.out_time|time:'H:i' }}" class="form-control form-control-sm"></td>
+    <td><input name="ot_{{ e.pk }}" value="{{ a.ot_hours|default_if_none:'' }}" class="form-control form-control-sm" style="width:65px"></td>
+    <td class="num">{{ a.late_minutes|default:"" }}</td>
+    <td><input name="rm_{{ e.pk }}" value="{{ a.remarks|default:'' }}" class="form-control form-control-sm"></td>
+    <td class="small">{% if a.approved %}<span class="badge bg-success">Approved</span>{% elif a %}<span class="badge bg-secondary">Saved</span>{% endif %}{% if a.source == 'BIOMETRIC' %} <span class="badge bg-light text-dark border">Bio</span>{% endif %}{% if a.missing_punch %} <span class="badge bg-warning text-dark">Missing punch</span>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="11" class="text-muted">No employees for this selection.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="mt-2 d-flex gap-2"><button class="btn btn-primary">Save attendance</button>
+  {% if can_approve %}<button class="btn btn-success" name="approve" value="1">Save &amp; approve</button>{% endif %}</div>
+<p class="small text-muted mt-2">Approved records can be changed only by an approver; every change is in the audit log. Attendance after an employee's last working day is refused unless entered as an authorised correction (Attendance records &gt; New, tick "Is correction").</p>
+</form>
+{% endblock %}

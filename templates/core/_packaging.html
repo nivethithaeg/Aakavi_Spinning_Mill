@@ -1,0 +1,6 @@
+{# Cone / Cone Cover / Sack under Category, shown while the category `packaging_category` is chosen (erp.js) #}
+<fieldset class="mt-2" id="packagingBox" data-category="{{ packaging_category }}"><legend class="small mb-1 fs-6 float-none" style="font-size:.875em !important">Packaging material <span class="text-danger">*</span></legend>
+  {% for value, label in form.packaging_material.field.choices %}{% if value %}<div class="form-check form-check-inline">
+    <input type="radio" class="form-check-input" name="packaging_material" id="pack_{{ forloop.counter }}" value="{{ value }}" {% if form.packaging_material.value == value %}checked{% endif %}>
+    <label class="form-check-label small" for="pack_{{ forloop.counter }}">{{ label }}</label></div>{% endif %}{% endfor %}
+  {{ form.packaging_material.errors }}</fieldset>

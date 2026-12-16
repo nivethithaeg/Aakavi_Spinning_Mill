@@ -1,0 +1,7 @@
+{% load erp %}<div class="modal-header"><h2 class="modal-title fs-5">{{ title }}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<div class="modal-body"><div class="table-responsive"><table class="table table-sm align-middle">
+  <thead><tr><th>Date</th><th>From unit</th><th>To unit</th><th>Item</th><th class="num">Quantity</th><th>Reason</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for t in transfers %}<tr><td class="text-nowrap">{{ t.date|num }}</td><td>{{ t.from_no }}</td><td>{{ t.to_no }}</td><td>{{ item }}</td><td class="num">{{ t.quantity|num }}</td><td>{{ t.reason|default:"-" }}</td>
+    {% if can_edit %}<td><a href="{% url 'transfer_edit' t.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a></td>{% endif %}</tr>{% endfor %}
+  <tr class="total"><td colspan="4">Total ({{ transfers|length }} transfer{{ transfers|length|pluralize }})</td><td class="num">{{ total|num }}</td><td></td>{% if can_edit %}<td></td>{% endif %}</tr>
+  </tbody></table></div></div>

@@ -1,0 +1,13 @@
+<div class="alert-menu-head d-flex justify-content-between align-items-center px-3 py-2 border-bottom" data-count="{{ alerts|length }}">
+  <strong>Notifications ({{ alerts|length }})</strong><a href="{% url 'alerts' %}" class="small">View all</a>
+</div>
+<div class="alert-menu-body">
+{% for sev, area, msg, url in alerts %}
+  <a class="dropdown-item alert-item" href="{{ url }}">
+    <div class="d-flex justify-content-between align-items-center gap-2">{% include "reports/_sev.html" %}<span class="small text-muted">{{ area }}</span></div>
+    <div class="small text-wrap mt-1">{{ msg }}</div>
+  </a>
+{% empty %}
+  <div class="p-3 small text-muted"><i class="bi bi-check-circle" style="color:var(--status-good)"></i> No alerts.</div>
+{% endfor %}
+</div>

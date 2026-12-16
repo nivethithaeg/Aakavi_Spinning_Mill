@@ -1,0 +1,4 @@
+{% extends "admin/base_site.html" %}{% load static %}
+{% block extrahead %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/popup.css' %}?v={{ asset_version }}">
+<script src="{% static 'js/popup.js' %}?v={{ asset_version }}" defer></script>{% endblock %}

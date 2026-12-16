@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'wastage_entry_list' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.unit %}
+    {% url 'wastage_department_add' as add_url %}{% include "core/_select_add.html" with field=form.department new_label="New department" %}
+    {% url 'wastage_category_add' as add_url %}{% include "core/_select_add.html" with field=form.category new_label="New category" %}
+    {% include "core/_field.html" with field=form.kgs %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}

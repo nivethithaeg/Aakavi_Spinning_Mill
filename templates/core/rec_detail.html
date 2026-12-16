@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ rt.title }}: {{ obj }}</h1>
+  <div class="d-flex flex-wrap gap-1 no-print">
+    <a href="{% url 'rec_list' rt.key %}" class="btn btn-sm btn-link">All {{ rt.plural|lower }}</a>
+    {% if can_edit %}<a href="{% url 'rec_edit' rt.key obj.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> Edit</a>{% endif %}
+    {% if can_delete %}<form method="post" action="{% url 'rec_action' rt.key obj.pk 'delete' %}" data-confirm="Delete {{ obj }}? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Delete</button></form>{% endif %}
+    {% for a in actions %}
+      <form method="post" action="{% url 'rec_action' rt.key obj.pk a.code %}" {% if a.confirm %}data-confirm="{{ a.confirm }}"{% endif %}>{% csrf_token %}<button class="btn btn-sm btn-{{ a.style }}">{{ a.label }}</button></form>
+    {% endfor %}
+    <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i></button>
+  </div>
+</div>
+{% if links %}<div class="mb-2 no-print">{% for label, url in links %}<a href="{{ url }}" class="btn btn-sm btn-outline-success me-1 mb-1"><i class="bi bi-arrow-right-circle"></i> {{ label }}</a>{% endfor %}</div>{% endif %}
+<div class="card mb-3"><div class="card-body"><div class="dl-grid">
+  {% for label, value, f in fields %}<div><div class="k">{{ label }}</div><div class="v">{{ value|num }}</div></div>{% endfor %}
+</div></div></div>
+{% for title, rows in panels %}<div class="card mb-3"><div class="card-header">{{ title }}</div><div class="card-body py-2">{% for k, v in rows %}<div><span class="text-muted small">{{ k }}:</span> {{ v }}</div>{% endfor %}</div></div>{% endfor %}
+{% if inl_rows %}<div class="card mb-3"><div class="card-header">Additional readings</div><table class="table table-sm"><thead><tr>{% for c in inl_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+  {% for r in inl_rows %}<tr>{% for v in r %}<td>{{ v|num }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+{% include "core/_attachments_audit.html" %}
+{% endblock %}
