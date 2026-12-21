@@ -77,3 +77,23 @@ def neg(v):
 @register.filter
 def startswith(s, prefix):
     return str(s).startswith(prefix)
+
+
+@register.simple_tag
+def drop_hidden(field):
+    """Leaves out of a dropdown the values deleted while entries still use them (core.HiddenOption).
+    The value already chosen stays, so editing an old entry still shows it."""
+    from core.models import HiddenOption
+    qs = getattr(field.field, "queryset", None)
+    if qs is None:
+        return ""
+    model = qs.model
+    hidden = HiddenOption.values(model)
+    if not hidden:
+        return ""
+    current = field.value()
+    key = field.field.to_field_name or "pk"
+    keep = {str(current)} if current not in (None, "") else set()
+    gone = [h for h in hidden if h not in keep]
+    field.field.queryset = qs.exclude(**{f"{key}__in": gone})
+    return ""

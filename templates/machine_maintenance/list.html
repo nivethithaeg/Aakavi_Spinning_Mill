@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>
+  <div class="d-flex gap-1 no-print">
+    {% if can_edit %}<a href="{% url 'maintenance_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
+    {% include "core/_export.html" %}
+  </div></div>
+<div class="small text-muted mb-2">{% if is_yesterday %}Yesterday, {% endif %}{{ day|date:"d-m-Y" }}</div>
+<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_date">Date</label><input id="f_date" type="date" name="date" value="{{ day|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_dept">Department</label><select id="f_dept" name="department" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All</option>{% for d in departments %}<option {% if request.GET.department == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_cat">Category</label><select id="f_cat" name="category" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All</option>{% for c in categories %}<option {% if request.GET.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_status">Status</label><select id="f_status" name="status" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All</option>{% for s in statuses %}<option {% if request.GET.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Yesterday</a></div>
+</div></form>
+{% for u in units %}
+<div class="card mb-3"><div class="card-header d-flex justify-content-between"><b>Unit {{ u.no }}</b><span class="small text-muted">{{ u.rows|length }} machine{{ u.rows|length|pluralize }}{% if u.pending %} · <span class="text-danger">{{ u.pending }} pending</span>{% endif %}</span></div>
+<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
+  <thead><tr><th class="num">S.No</th><th>Machine No</th><th>Department</th><th>Category</th><th>Status</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for o in u.rows %}<tr><td class="num">{{ forloop.counter }}</td><td>{{ o.machine_no }}</td><td>{{ o.entry.department }}</td><td>{{ o.category }}</td>
+    <td>{% if o.status == 'Completed' %}<span class="badge bg-success">Completed</span>{% else %}<span class="badge bg-danger">Pending</span>{% endif %}</td>
+    {% if can_edit and o.entry_first %}<td class="text-nowrap no-print align-top" rowspan="{{ o.entry_rows }}">
+      <a href="{% url 'maintenance_edit' o.entry_id %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
+      {% if can_delete %}<form method="post" action="{% url 'maintenance_delete' o.entry_id %}" class="d-inline" data-confirm="Delete the {{ o.entry.department }} entry of unit {{ u.no }} with its {{ o.entry_rows }} machine{{ o.entry_rows|pluralize }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="6" class="text-center text-muted py-3">No work entered.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endfor %}
+{% endblock %}

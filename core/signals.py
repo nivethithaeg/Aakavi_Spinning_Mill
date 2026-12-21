@@ -5,10 +5,10 @@ from decimal import Decimal
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
-from .middleware import get_current_user
+from .middleware import get_current_reason, get_current_user
 
 AUDITED_APPS = {
-    "core", "sales", "purchase", "spinning", "stock_transfer", "doubling", "masters", "inventory", "expenses", "production", "jobwork", "conversion",
+    "core", "sales", "purchase", "spinning", "stock_transfer", "doubling", "masters", "inventory", "expenses", "production", "jobwork", "conversion", "costing",
     "transfers", "hr", "trade", "quality", "maintenance", "auth",
 }
 SKIP_MODELS = {"AuditLog", "StockMove", "LedgerEntry", "DocSequence", "Session"}
@@ -72,7 +72,7 @@ def _post_save(sender, instance, created, raw=False, **kwargs):
     AuditLog.objects.create(
         user=user if (user and user.is_authenticated) else None,
         action=action, model=sender._meta.label, object_id=str(instance.pk),
-        object_repr=str(instance)[:250], changes=changes,
+        object_repr=str(instance)[:250], changes=changes, note="" if created else get_current_reason(),
     )
 
 
@@ -86,5 +86,42 @@ def _post_delete(sender, instance, **kwargs):
     AuditLog.objects.create(
         user=user if (user and user.is_authenticated) else None,
         action="DELETE", model=sender._meta.label, object_id=str(instance.pk),
-        object_repr=str(instance)[:250], changes=_snapshot(instance),
+        object_repr=str(instance)[:250], changes=_snapshot(instance), note=get_current_reason(),
     )
+
+
+# ---------------------------------------------------------------- log in / log out (shown in the Activity log)
+from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed  # noqa: E402
+
+
+def _ip(request):
+    if request is None:
+        return ""
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    return (forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")) or ""
+
+
+def _log_session(action, user, request, name=""):
+    from .models import AuditLog
+
+    ip = _ip(request)
+    AuditLog.objects.create(
+        user=user if (user and user.is_authenticated) else None, action=action, model="auth.User",
+        object_id=str(user.pk) if user else "", object_repr=(user.get_username() if user else name)[:250],
+        note=f"IP {ip}" if ip else "")
+
+
+@receiver(user_logged_in)
+def _logged_in(sender, request, user, **kwargs):
+    _log_session("LOGIN", user, request)
+
+
+@receiver(user_logged_out)
+def _logged_out(sender, request, user, **kwargs):
+    if user is not None:
+        _log_session("LOGOUT", user, request)
+
+
+@receiver(user_login_failed)
+def _login_failed(sender, credentials, request=None, **kwargs):
+    _log_session("LOGIN_FAILED", None, request, name=str(credentials.get("username", "")))

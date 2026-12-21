@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.forms import modelform_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
@@ -8,7 +7,9 @@ from django.views.decorators.http import require_POST
 
 from core.exports import export
 from core.forms import formfield_callback, style
+from core.grouping import by_name, grouped_page, only_name
 from core.models import full_control, has_perm
+from core.names import name_dropdown
 from core.views import need
 from doubling.views import (JobWorkPage, WastagePage, jobwork_delete, jobwork_form, jobwork_list, jobwork_wastage_delete,
                             jobwork_wastage_form, jobwork_wastage_list)
@@ -20,9 +21,13 @@ from .packaging import balances, known_names, name_key, with_pending
 CONVERSION = JobWorkPage(
     ConversionRecord, "conversion", "Conversion", "conversion",
     ["date", "name", "dc_no", "unit", "bales", "issued_kgs", "count", "received_kgs", "received_bags", "job_charge", "remarks"],
-    [("Date", "date"), ("Name", "name"), ("DC No.", "dc_no"), ("Unit", "unit_id"), ("Bales", "bales"),
-     ("Issued Kgs", "issued_kgs"), ("Count", "count"), ("Received Kgs", "received_kgs"), ("Received Bags", "received_bags"),
-     ("Pending Kgs", "pending_kgs"), ("Job Charge", "job_charge"), ("Payment", "payment"), ("Remarks", "remarks")])
+    [("Name", "name"), ("Date", "date"), ("DC No.", "dc_no"), ("Unit", "unit_id"),
+     ("Issued Kgs", "issued_kgs"), ("Issued Bales", "bales"),
+     ("Received Count", "count"), ("Received Bags", "received_bags"), ("Received Kgs", "received_kgs"),
+     ("Pending Kgs", "pending_kgs"), ("Due Days", "due_days"), ("Job Charge", "job_charge"), ("Payment", "payment"),
+     ("Remarks", "remarks")],
+    groups=[("Issued", {"issued_kgs": "Kgs", "bales": "Bales"}),
+            ("Received", {"count": "Count", "received_bags": "Bags", "received_kgs": "Kgs"})])
 WASTAGE = WastagePage(ConversionWastage, "conversion", "Conversion Wastage", "conversion_wastage", CONVERSION_NORM)
 
 
@@ -66,14 +71,15 @@ def packaging_list(request):
     q, start, end = name_key(g.get("q", "")), _day(g.get("date_from")), _day(g.get("date_to"))
     rows = [r for r in rows if (not q or q in name_key(r.conversion_name)) and (not start or r.date >= start)
             and (not end or r.date <= end) and g.get("material") in (None, "", r.packaging_material)]
+    rows = only_name(rows, "conversion_name", request)
     if g.get("export"):
         return export(g["export"], "Packaging Materials",
                       ["Date", "Conversion Name", "Packaging Material", "Quantity", "Used in received bags", "Pending"],
-                      [[r.date, r.conversion_name, r.packaging_material, r.quantity, r.used, r.pending] for r in rows])
+                      [[r.date, r.conversion_name, r.packaging_material, r.quantity, r.used, r.pending] for r in by_name(rows, "conversion_name", oldest_first=bool(g.get("name")))])
     params = g.copy()
     params.pop("page", None)
     return render(request, "conversion/packaging_list.html", {
-        "title": "Packaging Materials", "page": Paginator(rows, 50).get_page(g.get("page")), "query": params.urlencode(),
+        "title": "Packaging Materials", "page": grouped_page(rows, "conversion_name", g.get("page"), oldest_first=bool(g.get("name"))), "query": params.urlencode(),
         "summary": [(m, n, sum(r.quantity for r in rows if r.packaging_material == m),
                      sum(r.pending for r in rows if r.packaging_material == m)) for m, n in PackagingMaterial.PER_BAG.items()],
         "can_edit": has_perm(request.user, "conversion", "edit"), "can_delete": full_control(request.user),
@@ -85,8 +91,7 @@ def packaging_form(request, pk=None):
     obj = get_object_or_404(PackagingMaterial, pk=pk) if pk else None
     Form = modelform_factory(PackagingMaterial, fields=["conversion_name", "date", "packaging_material", "quantity"],
                              formfield_callback=formfield_callback)
-    form = style(Form(request.POST or None, instance=obj))
-    form.fields["conversion_name"].widget.attrs.update({"list": "conversionNames", "autocomplete": "off"})
+    form = name_dropdown(style(Form(request.POST or None, instance=obj)), "conversion_name")
     if request.method == "POST" and form.is_valid():
         messages.success(request, f"Saved: {form.save()}.")
         return redirect("packaging_list")

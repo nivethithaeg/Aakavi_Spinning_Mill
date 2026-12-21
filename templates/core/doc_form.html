@@ -5,7 +5,7 @@
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
   <div class="card mb-3"><div class="card-header">{{ dt.title }}</div>
-    <div class="card-body"><div class="row g-2">{% if dt.fields_template %}{% include dt.fields_template %}{% else %}{% for field in form %}{% if dt.key == "expense" and field.name == "category" %}{% url "expense_category_add" as add_url %}{% include "core/_select_add.html" with new_label="New category" %}{% else %}{% include "core/_field.html" %}{% endif %}{% endfor %}{% endif %}</div></div>
+    <div class="card-body"><div class="row g-2">{% if dt.fields_template %}{% include dt.fields_template %}{% else %}{% for field in form %}{% if dt.key == "expense" and field.name == "payee" %}{% url 'name_add' as add_url %}{% include "core/_select_add.html" with field=field new_label="New name" no_edit=True %}{% elif dt.key == "expense" and field.name == "category" %}{% url "expense_category_add" as add_url %}{% include "core/_select_add.html" with new_label="New category" %}{% else %}{% include "core/_field.html" %}{% endif %}{% endfor %}{% endif %}</div></div>
   </div>
   {% if fs %}
   <div class="card mb-3"><div class="card-header">{{ dt.line_title }}</div><div class="card-body p-2">{% include "core/_formset.html" %}</div></div>

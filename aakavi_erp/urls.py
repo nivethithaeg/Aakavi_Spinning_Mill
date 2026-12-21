@@ -7,10 +7,16 @@ from django.views.static import serve
 
 from conversion import views as conversion
 from core import alerts, views as cv
+from core.activity import activity_log
 from core.dashboard import dashboard
 from core.inventory import inventory, inventory_transfers
+from core.masters import MASTERS, master_history
+from core.names import name_add
+from costing import views as costing
+from daily_quality import views as quality
 from doubling import views as doubling
 from expenses import views as accounts
+from machine_maintenance import views as maintenance
 from purchase import views as purchase
 from sales import views as sales
 from spinning import views as spinning
@@ -21,7 +27,7 @@ admin.site.site_title = "AAKAVI ERP admin"
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("accounts/login/", auth_views.LoginView.as_view(), name="login"),
+    path("accounts/login/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("accounts/password/", auth_views.PasswordChangeView.as_view(success_url="/"), name="password_change"),
 
@@ -33,6 +39,10 @@ urlpatterns = [
     path("page/wastage-entries/", RedirectView.as_view(pattern_name="wastage_entry_list")),
     path("page/<slug:slug>/", sales.page, name="page"),
     path("sales-record/", sales.sales_list, name="sales_list"),
+    path("costing/conversion-cost/", costing.conversion_cost, name="conversion_cost"),
+    path("costing/conversion-cost/entry/", costing.cost_entry, name="conversion_cost_entry"),
+    path("costing/conversion-cost/<int:pk>/delete/", costing.sheet_delete, name="conversion_cost_delete"),
+    path("costing/conversion-cost/amount/<int:pk>/delete/", costing.amount_delete, name="conversion_cost_amount_delete"),
     path("sales-record/new/", sales.sales_form, name="sales_new"),
     path("sales-record/<int:pk>/edit/", sales.sales_form, name="sales_edit"),
     path("sales-record/<int:pk>/paid/", sales.sales_paid, name="sales_paid"),
@@ -60,6 +70,14 @@ urlpatterns = [
     path("inventory/", inventory, name="inventory"),
     path("inventory/transfers/", inventory_transfers, name="inventory_transfers"),
 
+    path("quality/", quality.quality_list, name="quality_list"),
+    path("quality/new/", quality.quality_form, name="quality_new"),
+    path("quality/<int:pk>/edit/", quality.quality_form, name="quality_edit"),
+    path("quality/<int:pk>/delete/", quality.quality_delete, name="quality_delete"),
+    path("maintenance/", maintenance.maintenance_list, name="maintenance_list"),
+    path("maintenance/new/", maintenance.maintenance_form, name="maintenance_new"),
+    path("maintenance/<int:pk>/edit/", maintenance.maintenance_form, name="maintenance_edit"),
+    path("maintenance/<int:pk>/delete/", maintenance.maintenance_delete, name="maintenance_delete"),
     path("transfers/", transfer.transfer_list, name="transfer_list"),
     path("transfers/new/", transfer.transfer_form, name="transfer_new"),
     path("transfers/<int:pk>/edit/", transfer.transfer_form, name="transfer_edit"),
@@ -81,6 +99,7 @@ urlpatterns = [
 
     path("doubling/", doubling.doubling_list, name="doubling_list"),
     path("doubling/new/", doubling.doubling_form, name="doubling_new"),
+    path("doubling/count/add/", doubling.doubling_count_add, name="doubling_count_add"),
     path("doubling/<int:pk>/edit/", doubling.doubling_form, name="doubling_edit"),
     path("doubling/<int:pk>/delete/", doubling.doubling_delete, name="doubling_delete"),
     path("doubling-wastage/", doubling.wastage_list, name="wastage_list"),
@@ -89,6 +108,10 @@ urlpatterns = [
     path("doubling-wastage/<int:pk>/delete/", doubling.wastage_delete, name="wastage_delete"),
     path("doubling-wastage/name/add/", doubling.wastage_name_add, name="wastage_name_add"),
 
+    *[path(f"masters/{key}/", master_history, {"key": key}, name=f"master_{key}") for key in MASTERS],
+
+    path("activity-log/", activity_log, name="activity_log"),
+    path("names/add/", name_add, name="name_add"),
     path("alerts/", alerts.alerts_page, name="alerts"),
     path("alerts/menu/", alerts.alerts_menu, name="alerts_menu"),
 
@@ -96,7 +119,9 @@ urlpatterns = [
     path("expense-category/add/", accounts.category_add, name="expense_category_add"),
     path("r/expcat/", cv.rec_list, {"key": "expcat"}, name="expense_categories"),
     path("accounts-report/receivable/", accounts.receivable, name="receivable"),
+    path("accounts-report/receivable/party/", accounts.receivable_party, name="receivable_party"),
     path("accounts-report/payable/", accounts.payable, name="payable"),
+    path("accounts-report/payable/party/", accounts.payable_party, name="payable_party"),
     path("payment-receipt/", accounts.payment_list, name="payment_list"),
     path("payment-receipt/new/", accounts.payment_form, name="payment_new"),
     path("payment-receipt/<int:pk>/edit/", accounts.payment_form, name="payment_edit"),

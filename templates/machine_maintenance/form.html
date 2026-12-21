@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{{ back }}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.unit %}
+    {% include "core/_field.html" with field=form.department %}
+  </div></div></div>
+  {% with fs=lines %}
+  <div class="card mb-3"><div class="card-header">Machines</div><div class="card-body">
+  {{ fs.management_form }}
+  {% if fs.non_form_errors %}<div class="alert alert-danger py-1">{% for e in fs.non_form_errors %}{% if 'at least' in e %}Add at least one machine.{% else %}{{ e }}{% endif %}{% endfor %}</div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm lines-table mb-1">
+    <thead><tr><th class="small">Machine No <span class="text-danger">*</span></th><th class="small">Department</th><th class="small">Category <span class="text-danger">*</span></th><th class="small">Status <span class="text-danger">*</span></th>{% if fs.can_delete %}<th class="small text-center">Remove</th>{% endif %}</tr></thead>
+    <tbody id="{{ fs.prefix }}-body">
+    {% for f in fs.forms %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+      <td>{{ f.machine_no }}{{ f.machine_no.errors }}</td><td><input class="form-control form-control-sm" data-dept readonly tabindex="-1"></td>
+      <td>{{ f.category }}{{ f.category.errors }}</td><td>{{ f.status }}{{ f.status.errors }}</td>
+      {% if fs.can_delete %}<td class="text-center">{{ f.DELETE }}</td>{% endif %}</tr>{% endfor %}
+    </tbody></table></div>
+  <template id="{{ fs.prefix }}-empty"><tr>{% for h in fs.empty_form.hidden_fields %}{{ h }}{% endfor %}<td>{{ fs.empty_form.machine_no }}</td><td><input class="form-control form-control-sm" data-dept readonly tabindex="-1"></td><td>{{ fs.empty_form.category }}</td><td>{{ fs.empty_form.status }}</td>{% if fs.can_delete %}<td class="text-center">{{ fs.empty_form.DELETE }}</td>{% endif %}</tr></template>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-add-row="{{ fs.prefix }}"><i class="bi bi-plus"></i> Add machine</button>
+  </div></div>
+  {% endwith %}
+  <button class="btn btn-primary">Save</button>
+</form>
+<script>
+(function () {
+  // the Department column shows the department chosen above
+  var dept = document.getElementById("{{ form.department.id_for_label }}");
+  function fill() { document.querySelectorAll("[data-dept]").forEach(function (c) { c.value = dept.value; }); }
+  dept.addEventListener("change", fill);
+  document.addEventListener("click", function (e) { if (e.target.closest("[data-add-row]")) setTimeout(fill); });
+  fill();
+})();
+</script>
+{% endblock %}

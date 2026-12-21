@@ -9,6 +9,7 @@ HEADING = "heading"   # a label without a link
 TOP = [  # label, module, url name, icon
     ("Dashboard", "dashboard", "home", "bi-speedometer2"),
     ("Alerts", "dashboard", "alerts", "bi-exclamation-triangle"),
+    ("Activity log", "audit", "activity_log", "bi-clock-history"),
     ("Reports", "reports", None, "bi-bar-chart"),
     ("Daily owner report", "reports", None, "bi-file-earmark-text"),
 ]
@@ -33,21 +34,21 @@ MENU = [
                           ("Packaging Materials", "conversion", "packaging_list")]),
     ("Purchase", [("Purchase orders", "purchase", "purchase_list")]),
     ("Sales", [("Sales Record", "sales", "sales_list")]),
-    ("Quality", _soon("quality", "Quality hold / releases", "Quality tests")),
-    ("Maintenance", _soon("maintenance", "Breakdown log", "Preventive maintenance")),
+    ("Costing", [("Conversion cost", "costing", "conversion_cost")]),
+    ("Quality", [("Yesterday's Work", "quality", "quality_list")]),
+    ("Maintenance", [("Yesterday's Work", "maintenance", "maintenance_list")]),
     ("HR & Attendance", _soon("hr", "Employees", "Employee exits")
      + _soon("attendance", "Leave applications", "Daily attendance entry", "Biometric import", "Attendance records",
              "Attendance exceptions")),
-    ("Masters", [("Units", "masters", "admin:core_unit_changelist"),
-                 ("Stores / locations", "masters", "admin:core_store_changelist"),
-                 ("Departments", "masters", "admin:core_department_changelist")]
-     + _soon("masters", "Units of measure", "Yarn counts", "Items", "Parties", "Shifts", "Machines", "Waste categories")
-     + [("Expense categories", "masters", "expense_categories")] + _soon("masters", "Quality parameters", "Leave types")),
+    ("Masters", [("Customer", "sales", "master_customer"), ("Supplier", "purchase", "master_supplier"),
+                 ("Count", "production", "master_count"),
+                 ("Packaging material", "conversion", "master_packaging-material"),
+                 ("Fibre", "purchase", "master_fibre"), ("Doubling", "doubling", "master_doubling"),
+                 ("Conversion unit", "conversion", "master_conversion-unit")]),
     ("Administration", [("Business settings", "admin", "admin:core_config_changelist"),
                         ("Approval rules", "admin", "admin:core_approvalrule_changelist"),
                         ("Users & permissions", "admin", "admin:auth_user_changelist"),
-                        ("Data import", "masters", None),
-                        ("Audit log", "audit", "admin:core_auditlog_changelist")]),
+                        ("Data import", "masters", None)]),
 ]
 
 # slug -> (label, module) of every entry, for the "not set up yet" page

@@ -22,7 +22,7 @@ class JobWorkRecord(models.Model):
     # stored as the unit code (U1, U2, U3), so the table is readable on its own
     unit = models.ForeignKey(Unit, to_field="code", db_column="unit", on_delete=models.PROTECT, related_name="+")
     issued_kgs = models.DecimalField("Issued Kgs", max_digits=14, decimal_places=3, validators=POSITIVE)
-    count = models.CharField(max_length=40, blank=True)
+    count = models.CharField("Count", max_length=40, blank=True)
     received_kgs = models.DecimalField("Received Kgs", max_digits=14, decimal_places=3, default=0, blank=True,
                                        validators=[MinValueValidator(Decimal("0"))],
                                        help_text="Leave 0 until it comes back, then edit the entry")
@@ -53,8 +53,21 @@ class JobWorkRecord(models.Model):
 
 
 class DoublingRecord(JobWorkRecord):
+    """Issued and Received each show Kg, Bags and Count. Nothing of issued or received is required, and more may come
+    back than was issued (then Pending Kgs is below 0)."""
+
+    issued_kgs = models.DecimalField("Issued Kgs", max_digits=14, decimal_places=3, default=0, blank=True,
+                                     validators=[MinValueValidator(Decimal("0"))])
+    issued_bags = models.PositiveIntegerField("Issued Bags", default=0, blank=True)
+    received_bags = models.PositiveIntegerField("Received Bags", default=0, blank=True)
+    received_count = models.CharField("Received Count", max_length=40, blank=True)
+
     class Meta(JobWorkRecord.Meta):
         db_table = "Doubling Dispatches Received"
+
+    def clean(self):
+        self.issued_kgs = self.issued_kgs or Decimal("0")
+        self.received_kgs = self.received_kgs or Decimal("0")
 
 
 class WastageName(models.Model):
@@ -76,6 +89,8 @@ class JobWorkWastage(models.Model):
     name = models.CharField(max_length=150)
     dc_no = models.CharField("DC No.", max_length=40, blank=True)
     date = models.DateField(default=timezone.localdate, db_index=True)
+    # the unit the wastage belongs to; empty only on entries made before the field was added
+    unit = models.ForeignKey(Unit, to_field="code", db_column="unit", on_delete=models.PROTECT, related_name="+", null=True)
     # stored as the name itself, so the table is readable on its own
     wastage_name = models.ForeignKey(WastageName, to_field="name", db_column="wastage_name", on_delete=models.PROTECT)
     received_kgs = models.DecimalField("Received Kgs", max_digits=14, decimal_places=3, validators=POSITIVE)
@@ -89,6 +104,15 @@ class JobWorkWastage(models.Model):
 
 
 class DoublingWastage(JobWorkWastage):
+    # not needed on doubling: an empty Received Kgs is saved as 0
+    received_kgs = models.DecimalField("Received Kgs", max_digits=14, decimal_places=3, default=0, blank=True,
+                                       validators=[MinValueValidator(0)])
+
     class Meta(JobWorkWastage.Meta):
         db_table = "Doubling Wastage"
         verbose_name_plural = "Doubling wastage"
+
+    def clean(self):
+        if self.received_kgs is None:
+            self.received_kgs = Decimal("0")
+        super().clean()

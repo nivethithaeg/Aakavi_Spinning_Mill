@@ -32,8 +32,11 @@ INSTALLED_APPS = [
     "django.contrib.humanize",
     "core",
     "conversion",
+    "costing",
+    "daily_quality",
     "doubling",
     "expenses",
+    "machine_maintenance",
     "purchase",
     "sales",
     "spinning",
@@ -50,6 +53,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.CurrentUserMiddleware",
     "core.middleware.LoginRequiredMiddleware",
+    "core.middleware.ReasonRequiredMiddleware",
 ]
 
 try:  # serve static files efficiently in production when whitenoise is installed
@@ -141,6 +145,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 
 # Session controls
 SESSION_COOKIE_AGE = int(os.environ.get("ERP_SESSION_SECONDS", 8 * 3600))

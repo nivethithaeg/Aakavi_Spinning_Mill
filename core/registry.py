@@ -25,7 +25,7 @@ def attr(obj, path):
 class DocType:
     def __init__(self, model, title, menu, fields, columns, line_fields=None, search=("doc_no", "remarks"),
                  filters=(), prefill=None, line_extra=3, links=None, plural=None, line_title="Lines",
-                 detail_fields=None, show_in_menu=True, related=(), fields_template=None):
+                 detail_fields=None, show_in_menu=True, related=(), fields_template=None, group_by=None):
         self.model = model
         self.key = model.DOC_KEY
         self.module = model.MODULE
@@ -45,6 +45,7 @@ class DocType:
         self.show_in_menu = show_in_menu
         self.related = related                  # foreign keys shown in the list, fetched in one query
         self.fields_template = fields_template  # custom layout for the form fields
+        self.group_by = group_by                # (column label, field): the list is grouped by this name
         self.is_doc = True
 
     @property
@@ -113,7 +114,7 @@ def build():
                         ("Description", "description"), ("Mode", "get_payment_mode_display"),
                         ("Amount", "amount"), ("Bill", lambda o: bool(o.bill)), ("Approval", "get_status_display"),
                         ("Status", "get_payment_status_display")],
-               search=("doc_no", "description", "payee", "bill_no"), related=("category",),
+               search=("doc_no", "description", "payee", "bill_no"), related=("category",), group_by=("Party name", "payee"),
                filters=("category", "department", "payment_mode", "payment_status")))
     _r(RecordType(ExpenseCategory, "expcat", "Expense category", "Masters", "masters", ["group", "name", "active"],
                   [("Group", "get_group_display"), ("Name", "name"), ("Active", "active")], plural="Expense categories",

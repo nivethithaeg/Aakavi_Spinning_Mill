@@ -15,8 +15,9 @@ from django.views.decorators.http import require_POST
 
 from . import workflow
 from .exports import export
+from .grouping import by_name, grouped_page, only_name
 from .forms import formfield_callback, line_formset, model_form, prepare, style
-from .models import Attachment, AuditLog, DocStatus, Unit, full_control, has_perm, user_unit_ids
+from .models import Attachment, AuditLog, DocStatus, Unit, audit, full_control, has_perm, user_unit_ids
 from .registry import DOCS, RECORDS, attr, build
 
 
@@ -34,12 +35,89 @@ def need(request, module, level="view"):
         raise PermissionDenied(f"You do not have {level} access to {module}.")
 
 
+def _clean_name(text):
+    return " ".join((text or "").split())
+
+
+def _option_check(request):
+    """Rename / delete of a dropdown value: owner or admin, with a reason. Returns an error response or None."""
+    if not full_control(request.user):
+        return JsonResponse({"error": "Only the owner or administrator can change or delete this."}, status=403)
+    if not request.POST.get("change_reason", "").strip():
+        return JsonResponse({"error": "Enter the reason."}, status=400)
+    return None
+
+
+def delete_option(request, model, field="name"):
+    """Delete beside a dropdown. A value no entry uses is deleted; one that saved entries use is hidden from the
+    dropdown (models with `active` are switched off), so the old entries keep it. Owner / admin only, with a reason."""
+    from .models import HiddenOption
+    error = _option_check(request)
+    if error:
+        return error
+    value = request.POST.get("value", "")
+    obj = model.objects.filter(**{field: value}).first()
+    if obj is None:
+        return JsonResponse({"error": "This one cannot be deleted here."}, status=404)
+    label = str(obj)
+    try:
+        with transaction.atomic():
+            obj.delete()
+        return JsonResponse({"deleted": value, "hidden": False, "name": label})
+    except models.ProtectedError:
+        pass
+    reason = request.POST["change_reason"].strip()
+    if any(f.name == "active" for f in model._meta.fields):
+        obj.active = False
+        obj.save()
+    else:
+        HiddenOption.objects.update_or_create(model=model._meta.label, value=getattr(obj, field) if field != "pk" else obj.pk,
+                                              defaults={"reason": reason, "hidden_by": request.user, "hidden_at": timezone.now()})
+        audit(request.user, "HIDE", obj, note=reason)
+    return JsonResponse({"deleted": value, "hidden": True, "name": label})
+
+
+def rename_option(request, model, field="name"):
+    """Edit beside a dropdown: renames the chosen value. Entries that store the name are changed with it."""
+    from .models import HiddenOption
+    error = _option_check(request)
+    if error:
+        return error
+    obj = model.objects.filter(**{field: request.POST.get("value", "")}).first()
+    if obj is None:
+        return JsonResponse({"error": "This one cannot be changed here."}, status=404)
+    new = _clean_name(request.POST.get("new_name"))
+    limit = model._meta.get_field("name").max_length
+    if not new or len(new) > limit:
+        return JsonResponse({"error": f"Enter the new name (up to {limit} characters)."}, status=400)
+    if model.objects.filter(name__iexact=new).exclude(pk=obj.pk).exists():
+        return JsonResponse({"error": f"\"{new}\" is already in the list."}, status=400)
+    old = obj.name
+    with transaction.atomic():
+        obj.name = new
+        obj.save()
+        if field == "name":       # entries keep the name itself (to_field="name"): change them too
+            for rel in model._meta.get_fields(include_hidden=True):
+                if rel.one_to_many and rel.auto_created and rel.field.target_field.name == "name":
+                    rel.related_model._base_manager.filter(**{rel.field.attname: old}).update(**{rel.field.attname: new})
+            HiddenOption.objects.filter(model=model._meta.label, value=old).update(value=new)
+    value = obj.pk if field == "pk" else obj.name
+    return JsonResponse({"id": value, "old": request.POST.get("value"), "name": str(obj)})
+
+
 def add_option(request, model):
-    """"+ Add" beside a dropdown: creates the name, or returns the matching one if it already exists."""
-    name = " ".join(request.POST.get("name", "").split())
+    """"+ Add" beside a dropdown: creates the name, or returns the matching one if it already exists (shown again if
+    it was hidden). With delete=1 / rename=1 in the POST it deletes / renames the chosen value instead."""
+    from .models import HiddenOption
+    if request.POST.get("delete"):
+        return delete_option(request, model)
+    if request.POST.get("rename"):
+        return rename_option(request, model)
+    name = _clean_name(request.POST.get("name", ""))
     if not name or len(name) > 60:
         return JsonResponse({"error": "Enter a name (up to 60 characters)."}, status=400)
     obj = model.objects.filter(name__iexact=name).first() or model.objects.create(name=name)
+    HiddenOption.objects.filter(model=model._meta.label, value=obj.name).delete()
     return JsonResponse({"id": obj.name, "name": obj.name})
 
 
@@ -132,16 +210,25 @@ def doc_list(request, key):
     need(request, dt.module)
     qs = dt.model.objects.filter(dt.model.unit_scope_q(scope_ids(request))).select_related("unit", *dt.related)
     qs, widgets = apply_filters(request, qs, dt.model, dt.filters, dt.search, "date")
-    qs = qs.order_by("-date", "-id")
+    one = bool(dt.group_by and request.GET.get("name"))
+    qs = by_name(only_name(qs, dt.group_by[1], request), dt.group_by[1], oldest_first=one) if dt.group_by \
+        else qs.order_by("-date", "-id")
     resp = _export_or_none(request, dt.plural, dt.columns, qs[:20000])
     if resp:
         return resp
-    page = Paginator(qs, 50).get_page(request.GET.get("page"))
-    rows = [(o, [_fmt(attr(o, c[1]) if isinstance(c[1], str) else c[1](o)) for c in dt.columns],
+    # grouped by a name: S.No and the name come first (shown once a name), the other columns follow
+    columns = [c for c in dt.columns if not dt.group_by or c[0] != dt.group_by[0]]
+    page = grouped_page(qs, dt.group_by[1], request.GET.get("page"), oldest_first=one) if dt.group_by else \
+        Paginator(qs, 50).get_page(request.GET.get("page"))
+    rows = [(o, [_fmt(attr(o, c[1]) if isinstance(c[1], str) else c[1](o)) for c in columns],
              workflow.can_edit(request.user, o), workflow.can_delete(request.user, o)) for o in page]
+    for o in page if dt.group_by else ():
+        o.group_name = getattr(o, dt.group_by[1])
     return render(request, "core/list.html", {
-        "dt": dt, "title": dt.plural, "columns": [c[0] for c in dt.columns], "rows": rows, "page": page,
-        "bill_col": next((i for i, c in enumerate(dt.columns) if c[0] == "Bill"), -1),
+        "dt": dt, "title": dt.plural, "columns": [c[0] for c in columns],
+        "colspan": len(columns) + (2 if dt.group_by else 0) + (1 if full_control(request.user) else 0), "rows": rows, "page": page,
+        "group_label": dt.group_by[0] if dt.group_by else "",
+        "bill_col": next((i for i, c in enumerate(columns) if c[0] == "Bill"), -1),
         "filters": widgets, "statuses": DocStatus.choices, "is_doc": True, "row_actions": full_control(request.user),
         "can_create": has_perm(request.user, dt.module, "edit"),
         "create_url": reverse("doc_create", args=[key]),
@@ -150,6 +237,14 @@ def doc_list(request, key):
 
 def _line_fs_class(dt, extra):
     return line_formset(dt.model, dt.line_model, dt.line_fields, extra=extra)
+
+
+def _names(dt, form):
+    """Daily expenses: the party name is chosen from the one name list of every page."""
+    if dt.key == "expense" and "payee" in form.fields:
+        from .names import name_dropdown
+        name_dropdown(form, "payee")
+    return form
 
 
 def doc_form(request, key, pk=None):
@@ -172,7 +267,7 @@ def doc_form(request, key, pk=None):
     Form = model_form(dt.model, dt.fields, request.user)
     lines_initial = []
     if request.method == "POST":
-        form = prepare(Form(request.POST, request.FILES, instance=obj), request.user)
+        form = _names(dt, prepare(Form(request.POST, request.FILES, instance=obj), request.user))
         fs = None
         if dt.line_fields:
             fs = _line_fs_class(dt, 0)(request.POST, instance=form.instance, prefix="lines")
@@ -218,7 +313,7 @@ def doc_form(request, key, pk=None):
             initial.setdefault("date", timezone.localdate())
             if dt.prefill:
                 initial, lines_initial = dt.prefill(request, initial, lines_initial)
-        form = prepare(Form(instance=obj, initial=initial), request.user)
+        form = _names(dt, prepare(Form(instance=obj, initial=initial), request.user))
         fs = None
         if dt.line_fields:
             extra = max(len(lines_initial), dt.line_extra if not obj else 1)
@@ -636,3 +731,25 @@ def attach(request, ct, pk):
                                   description=request.POST.get("description", ""), uploaded_by=request.user)
         messages.success(request, "Attachment uploaded.")
     return redirect(request.POST.get("next") or "/")
+
+
+# ------------------------------------------------------------------ CSRF failure
+def csrf_failure(request, reason=""):
+    """A stale or double-submitted form: send the user back instead of a 403 page.
+
+    On the sign-in page this happens after a double click (the first submit signs
+    in and rotates the token) or a reload of an old page.
+    """
+    from django.conf import settings
+    from django.views.csrf import csrf_failure as default_failure
+
+    if request.path == settings.LOGIN_URL:
+        if request.user.is_authenticated:
+            from django.utils.http import url_has_allowed_host_and_scheme
+
+            nxt = request.GET.get("next") or ""
+            if not url_has_allowed_host_and_scheme(nxt, {request.get_host()}, request.is_secure()):
+                nxt = settings.LOGIN_REDIRECT_URL
+            return redirect(nxt)
+        return redirect(settings.LOGIN_URL + "?expired=1")
+    return default_failure(request, reason)

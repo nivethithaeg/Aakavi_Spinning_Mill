@@ -14,10 +14,44 @@ document.addEventListener("click", function (e) {
   total.value = idx + 1;
 });
 
-// Confirmation for destructive actions.
+// Before a form is sent. Deleting an entry or saving an edit asks the reason in a pop-up (popup.js) and sends it as
+// "change_reason" (core.middleware.ReasonRequiredMiddleware refuses them without one); data-confirm asks OK / Cancel.
+function erpFormKind(form) {
+  if ((form.method || "").toLowerCase() !== "post") return null;
+  var path = new URL(form.getAttribute("action") || location.href, location.href).pathname;
+  if (/\/(delete|do\/delete)\/$/.test(path)) return "delete";
+  if (/\/\d+\/edit\/$/.test(path)) return "edit";
+  return null;
+}
 document.addEventListener("submit", function (e) {
-  const msg = e.target.dataset.confirm;
-  if (msg && !window.confirm(msg)) e.preventDefault();
+  var form = e.target, msg = form.dataset.confirm, kind = erpFormKind(form);
+  if ((!msg && !kind) || form.dataset.confirmed) return;
+  e.preventDefault();
+  var submitter = e.submitter;
+  function go(reason) {
+    if (reason == null || reason === false) return;
+    if (kind) {
+      var input = form.querySelector('input[name="change_reason"]') || form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "change_reason" }));
+      input.value = reason;
+    }
+    form.dataset.confirmed = "1";
+    form.requestSubmit ? form.requestSubmit(submitter || undefined) : form.submit();
+    delete form.dataset.confirmed;
+  }
+  if (!window.ERPPopup) {
+    if (!kind) return go(window.confirm(msg) || null);
+    return go(window.prompt((msg ? msg + "\n" : "") + "Reason for this " + (kind === "edit" ? "change" : "delete") + ":") || null);
+  }
+  if (!kind) {
+    var del = /^delete\b/i.test(msg);
+    return ERPPopup.confirm(del ? "Delete?" : "Please confirm", msg, del ? "Delete" : "OK").then(function (yes) { go(yes ? "" : null); });
+  }
+  var reason = [{ name: "reason", label: "Reason", multiline: true, maxlength: 500,
+                  placeholder: kind === "edit" ? "Why is this entry being changed?" : "Why is this entry being deleted?" }];
+  var ask = kind === "edit"
+    ? ERPPopup.ask("Save changes?", "Enter the reason for this change.", reason, "Save")
+    : ERPPopup.ask("Delete?", (msg || "Delete this entry?") + " Enter the reason.", reason, "Delete", true);
+  ask.then(function (v) { go(v ? v.reason : null); });
 });
 
 // Minimal accessible SVG charts: single series, thin marks, hover tooltip.
@@ -38,7 +72,7 @@ window.ERPChart = {
     opts = opts || {};
     const kind = opts.kind || "line";
     const W = el.clientWidth || 600, H = el.clientHeight || 220;
-    const m = { l: 44, r: 10, t: 10, b: 24 };
+    const m = { l: 44, r: 10, t: opts.labels ? 20 : 10, b: 24 };    // labels: the value on top of each bar
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     const vals = points.map(p => p[1]);
     const ticks = this.ticks(Math.max(...vals, 0));
@@ -59,6 +93,7 @@ window.ERPChart = {
         const h = Math.max(0, y(0) - y(p[1])), r = Math.min(4, h, bw / 2);
         const x0 = x(i) - bw / 2, y0 = y(p[1]);
         s += `<path class="bar" d="M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${y(0)} Z"/>`;
+        if (opts.labels) s += `<text class="cap" x="${x(i)}" y="${y0 - 6}" text-anchor="middle">${Math.round(p[1]).toLocaleString("en-IN")}</text>`;
       });
     } else {
       const d = points.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[1])).join(" ");
@@ -164,6 +199,55 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
       .catch(function (d) { part("error").textContent = (d && d.error) || "Could not add it. Try again."; });
   }
   part("save").addEventListener("click", add);
+  // Edit (rename) and Delete beside the dropdown, for owner / admin. Both ask a reason.
+  function chosen(what) {
+    var opt = select.options[select.selectedIndex];
+    part("error").textContent = "";
+    if (!opt || !opt.value) { part("error").textContent = "Choose the one to " + what + " first."; return null; }
+    return opt;
+  }
+  function send(fields) {
+    var body = new FormData();
+    Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+    body.append("csrfmiddlewaretoken", document.querySelector("main [name=csrfmiddlewaretoken]").value);
+    return fetch(box.dataset.addUrl, { method: "POST", body: body, credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (d) { return r.ok ? d : Promise.reject(d); }); });
+  }
+  function failed(d) { ERPPopup.show("error", "Could not complete", (d && d.error) || "Could not complete it. Try again."); }
+  var REASON = { name: "change_reason", label: "Reason", multiline: true, maxlength: 500 };
+  var del = part("delete");
+  if (del) del.addEventListener("click", function () {
+    var opt = chosen("delete");
+    if (!opt) return;
+    ERPPopup.ask("Delete?", 'Delete "' + opt.text + '" from this list? Enter the reason.', [REASON], "Delete", true).then(function (v) {
+      if (!v) return;
+      send({ delete: "1", value: opt.value, change_reason: v.change_reason }).then(function (d) {
+        opt.remove();
+        select.value = "";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        ERPPopup.show("success", "Successfully deleted", d.hidden
+          ? '"' + opt.text + '" is removed from the list. Old entries that use it still show it.'
+          : '"' + opt.text + '" was removed from the list.');
+      }).catch(failed);
+    });
+  });
+  var ren = part("rename");
+  if (ren) ren.addEventListener("click", function () {
+    var opt = chosen("rename");
+    if (!opt) return;
+    var oldText = opt.text;
+    ERPPopup.ask("Rename?", 'Change "' + opt.text + '". Saved entries that use it change too.',
+      [{ name: "new_name", label: "New name", value: opt.text, maxlength: 80 }, REASON], "Save").then(function (v) {
+      if (!v) return;
+      send({ rename: "1", value: opt.value, new_name: v.new_name, change_reason: v.change_reason }).then(function (d) {
+        opt.value = d.id;
+        opt.text = d.name;
+        select.value = d.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        ERPPopup.show("success", "Successfully saved", '"' + oldText + '" is now "' + d.name + '".');
+      }).catch(failed);
+    });
+  });
   part("name").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); add(); } });
 });
 
@@ -220,4 +304,83 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
       .then(function (html) { content.innerHTML = html; })
       .catch(function () { content.innerHTML = '<div class="p-4 text-danger">Could not load the details. Close this and try again.</div>'; });
   });
+})();
+
+// Calendars: no future dates. Every date / date-time picker gets max = today,
+// including rows added later. A field marked data-allow-future (due / expected dates) is left alone.
+(function () {
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function today() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function cap(root) {
+    var t = today();
+    (root.querySelectorAll ? root : document).querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach(function (el) {
+      if (el.hasAttribute("data-allow-future")) return;
+      el.max = el.type === "date" ? t : t + "T23:59";
+    });
+  }
+  cap(document);
+  new MutationObserver(function (list) {
+    list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) cap(n.parentNode || n); }); });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
+// Two heading rows (e.g. Issued / Received): the second row sticks just below the first one while the table scrolls.
+(function () {
+  function place() {
+    document.querySelectorAll("table.table > thead").forEach(function (head) {
+      if (head.rows.length > 1) head.closest("table").style.setProperty("--head-row", head.rows[0].getBoundingClientRect().height + "px");
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();
+  window.addEventListener("resize", place);
+})();
+
+// Type-to-search box (input[data-suggest] = id of a JSON list of names): as letters are typed, the names that contain
+// them are listed below, those starting with them first. Picking one (click, or arrows and Enter) sends the form.
+(function () {
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function init(input) {
+    var src = document.getElementById(input.dataset.suggest);
+    if (!src) return;
+    var names = JSON.parse(src.textContent), list = document.createElement("ul"), active = -1, shown = [];
+    list.className = "suggest-list";
+    list.hidden = true;
+    input.parentNode.appendChild(list);
+    function close() { list.hidden = true; active = -1; }
+    function pick(name) { input.value = name; close(); input.form.requestSubmit ? input.form.requestSubmit() : input.form.submit(); }
+    function mark(i) {
+      active = i;
+      [].forEach.call(list.children, function (li, k) { li.classList.toggle("active", k === i); if (k === i) li.scrollIntoView({block: "nearest"}); });
+    }
+    function show() {
+      var q = input.value.trim().toLowerCase();
+      if (!q) return close();
+      shown = names.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })
+        .sort(function (a, b) { return (b.toLowerCase().indexOf(q) === 0) - (a.toLowerCase().indexOf(q) === 0); }).slice(0, 50);
+      list.innerHTML = shown.length ? shown.map(function (n) {
+        var i = n.toLowerCase().indexOf(q);
+        return "<li>" + esc(n.slice(0, i)) + "<mark>" + esc(n.slice(i, i + q.length)) + "</mark>" + esc(n.slice(i + q.length)) + "</li>";
+      }).join("") : '<li class="none">No matching name</li>';
+      list.hidden = false;
+      active = -1;
+    }
+    input.addEventListener("input", show);
+    input.addEventListener("blur", function () { setTimeout(close, 150); });
+    input.addEventListener("keydown", function (e) {
+      if (list.hidden || !shown.length) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        mark((active + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+      } else if (e.key === "Enter" && active >= 0) {
+        e.preventDefault();
+        pick(shown[active]);
+      } else if (e.key === "Escape") close();
+    });
+    list.addEventListener("mousedown", function (e) {
+      var li = e.target.closest("li");
+      e.preventDefault();
+      if (li && !li.classList.contains("none")) pick(shown[[].indexOf.call(list.children, li)]);
+    });
+  }
+  document.querySelectorAll("input[data-suggest]").forEach(init);
 })();

@@ -5,8 +5,9 @@
 <div class="small text-muted mb-2">{{ subtitle }}</div>
 {% if filters %}
 <form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
-  {% for f in filters %}<div class="col-auto"><label class="form-label small mb-0">{{ f.label }}</label>
+  {% for f in filters %}<div class="col-auto{% if f.type == 'hidden' %} d-none{% endif %}"><label class="form-label small mb-0">{{ f.label }}</label>
     {% if f.type == 'select' %}<select name="{{ f.name }}" class="form-select form-select-sm"><option value="">All</option>{% for k, v in f.options %}<option value="{{ k }}" {% if f.value == k|stringformat:'s' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    {% elif f.type == 'suggest' %}<div class="suggest-box"><input name="{{ f.name }}" value="{{ f.value }}" class="form-control form-control-sm" autocomplete="off" placeholder="Type a name" data-suggest="suggest-{{ f.name }}">{{ f.options|json_script:f.suggest_id }}</div>
     {% elif f.type == 'multiselect' %}<select name="{{ f.name }}" multiple size="3" class="form-select form-select-sm">{% for k, v in f.options %}<option value="{{ k }}" {% if k in f.value %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
     {% else %}<input type="{{ f.type }}" name="{{ f.name }}" value="{{ f.value }}" class="form-control form-control-sm">{% endif %}
   </div>{% endfor %}
@@ -17,16 +18,26 @@
   <div class="col-6 col-md-4 col-xl-3"><div class="tile"><div class="label">{{ label }}</div><div class="value">{{ value|num:0 }}</div>{% if sub %}<div class="sub">{{ sub }}</div>{% endif %}</div></div>{% endfor %}
 </div>{% endif %}
 {% if chart_json %}<div class="card mb-2"><div class="card-header">{{ data.chart.label }}</div><div class="card-body py-1"><div class="chart" id="rchart"></div></div></div>{% endif %}
+{% if data.tables %}{% for t in data.tables %}
+<div class="card mb-3"><div class="card-header d-flex justify-content-between fw-semibold"><span>{{ t.title }}</span><span>{% if t.total is not None %}Rs {{ t.total|num:2 }} {% endif %}<span class="small text-muted fw-normal">{{ t.sub }}</span></span></div>
+  <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+    <thead><tr>{% for c, number in t.columns %}<th{% if number %} class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for cls, cells in t.rows %}<tr class="{{ cls }}">{% for v, url in cells %}<td class="{% if v|isnum %}num{% endif %}">{% if url %}<a href="{{ url }}">{{ v|num }}</a>{% else %}{{ v|num }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    {% if t.totals %}<tr class="total">{% for v in t.totals %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endif %}</tbody>
+  </table></div></div>{% empty %}{% endfor %}
+{% if not data.rows %}<div class="card card-body text-center text-muted">No data for the selected filters.</div>{% endif %}
+{% else %}
 <div class="card"><div class="table-responsive table-scroll">
   <table class="table table-sm table-hover">
     <thead><tr>{% for c, span, rows in head_top %}<th{% if span > 1 %} colspan="{{ span }}" class="text-center"{% endif %}{% if rows > 1 %} rowspan="{{ rows }}"{% endif %}>{{ c }}</th>{% endfor %}</tr>
       {% if head_sub %}<tr>{% for c in head_sub %}<th>{{ c }}</th>{% endfor %}</tr>{% endif %}</thead>
     <tbody>
-    {% for cls, cells in table_rows %}<tr{% if cls %} class="{{ cls }}"{% endif %}>{% for v, url in cells %}<td class="{% if v|isnum %}num{% endif %} {% if v|neg %}neg{% endif %}">{% if url %}<a href="{{ url }}">{{ v|num }}</a>{% else %}{{ v|num }}{% endif %}</td>{% endfor %}</tr>
+    {% for cls, cells in table_rows %}{% if cls == "section" %}<tr class="section"><td colspan="{{ data.columns|length }}">{{ cells.0.0 }}</td></tr>{% else %}<tr{% if cls %} class="{{ cls }}"{% endif %}>{% for v, url in cells %}<td class="{% if v|isnum %}num{% endif %} {% if v|neg %}neg{% endif %}">{% if url %}<a href="{{ url }}">{{ v|num }}</a>{% else %}{{ v|num }}{% endif %}</td>{% endfor %}</tr>{% endif %}
     {% empty %}<tr><td colspan="{{ data.columns|length }}" class="text-center text-muted py-4">No data for the selected filters.</td></tr>{% endfor %}
     {% if data.totals and data.rows %}<tr class="total">{% for v in data.totals %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endif %}
     </tbody>
   </table></div></div>
+{% endif %}
 {% endblock %}
 {% block scripts %}{% if chart_json %}<script>
 const c = {{ chart_json|safe }};

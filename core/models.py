@@ -247,6 +247,27 @@ def audit(user, action, obj, note="", changes=None):
     )
 
 
+class HiddenOption(models.Model):
+    """A dropdown value deleted while saved entries still use it: it leaves the dropdown, the old entries keep it."""
+
+    model = models.CharField(max_length=80)          # e.g. "sales.SalesCategory"
+    value = models.CharField(max_length=80)
+    reason = models.TextField(blank=True)
+    hidden_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    hidden_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "Hidden Dropdown Value"
+        unique_together = [("model", "value")]
+
+    def __str__(self):
+        return f"{self.model}: {self.value}"
+
+    @classmethod
+    def values(cls, model):
+        return set(cls.objects.filter(model=model._meta.label).values_list("value", flat=True))
+
+
 # ---------------------------------------------------------------- attachments (document management)
 def attachment_path(instance, filename):
     return f"attachments/{timezone.now():%Y/%m}/{filename}"

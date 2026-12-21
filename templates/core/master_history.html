@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }} <span class="text-muted fw-normal">· History</span></h1>
+  <div class="d-flex gap-1 no-print">{% include "core/_export.html" %}</div></div>
+<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_name">{{ title }}</label><div class="suggest-box"><input id="f_name" name="name" value="{{ request.GET.name }}" class="form-control form-control-sm" autocomplete="off" placeholder="Type a name" data-suggest="name-options">{{ names|json_script:"name-options" }}</div></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
+  {% if units %}<div class="col-auto"><label class="form-label small mb-0" for="f_unit">Unit</label><select id="f_unit" name="unit" class="form-select form-select-sm"><option value="">All</option>{% for code, label in units %}<option value="{{ code }}" {% if request.GET.unit == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
+  <thead><tr><th>Date</th><th>{{ title }}</th>{% for label, number in columns %}<th{% if number %} class="num"{% endif %}>{{ label }}</th>{% endfor %}<th class="no-print"></th></tr></thead><tbody>
+  {% for r in page %}<tr><td class="text-nowrap">{{ r.date|num }}</td><td><a href="?name={{ r.name|urlencode:'' }}">{{ r.name }}</a></td>{% for v, money in r.cells %}<td{% if v|isnum %} class="num"{% endif %}>{% if money and v|isnum %}{{ v|num:2 }}{% else %}{{ v|num }}{% endif %}</td>{% endfor %}
+    <td class="text-nowrap no-print">{% if r.edit %}<a href="{{ r.edit }}" class="btn btn-sm btn-outline-primary py-0">Edit</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="{{ colspan }}" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
+  {% if page.object_list %}<tr class="total"><td colspan="2">Total ({{ page.paginator.count }} records)</td>{% for v, money in totals %}<td class="num">{% if money and v|isnum %}{{ v|num:2 }}{% else %}{{ v|num }}{% endif %}</td>{% endfor %}<td class="no-print"></td></tr>{% endif %}
+  </tbody></table></div>
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
+</div>
+{% endblock %}

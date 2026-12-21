@@ -15,3 +15,14 @@
   @keyframes erp-popup-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 }
 @media print { .erp-popup { display: none !important; } }
+.erp-popup-actions { display: flex; justify-content: center; gap: .6rem; }
+.erp-popup-actions .erp-popup-ok.danger { background: #b42318; }
+.erp-popup-actions .erp-popup-ok.danger:hover { background: #8f1c13; }
+.erp-popup-cancel { margin-top: .9rem; min-width: 110px; padding: .45rem 1.25rem; border: 1px solid #c5cdd8; border-radius: 6px; background: #fff; color: #191919; font-size: .9rem; cursor: pointer; }
+.erp-popup-cancel:hover { background: #f1f4f8; }
+.erp-popup-cancel:focus-visible { outline: 3px solid #9dbce8; outline-offset: 2px; }
+.erp-popup-form { margin: 0; text-align: left; }
+.erp-popup-label { display: block; margin: .6rem 0 .2rem; font-size: .85rem; font-weight: 600; color: #333; }
+.erp-popup-input { box-sizing: border-box; width: 100%; padding: .45rem .6rem; border: 1px solid #c5cdd8; border-radius: 6px; font: inherit; font-size: .9rem; resize: vertical; }
+.erp-popup-input:focus { outline: 3px solid #9dbce8; outline-offset: 0; border-color: #16325c; }
+.erp-popup-error { min-height: 1em; margin: .4rem 0 0; color: #b42318; font-size: .85rem; }

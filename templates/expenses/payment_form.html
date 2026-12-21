@@ -3,7 +3,7 @@
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url 'payment_list' %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
-    {% url 'payment_name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" %}
+    {% url 'payment_name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" no_edit=True %}
     {% include "core/_field.html" with field=form.date %}
     {% include "core/_field.html" with field=form.mode %}
     <div class="col-12 m-0"></div>

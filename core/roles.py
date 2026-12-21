@@ -47,6 +47,7 @@ MODULES = {
     "maintenance": "Machine Maintenance",
     "reports": "Reports",
     "finance_reports": "Financial Reports",
+    "costing": "Costing",
     "audit": "Audit Log",
     "admin": "Users & Configuration",
 }

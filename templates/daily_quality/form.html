@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{{ back }}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    {% for field in form %}{% include "core/_field.html" %}{% endfor %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}

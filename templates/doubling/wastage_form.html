@@ -3,9 +3,10 @@
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url urls.list_url %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
-    {% include "core/_field.html" with field=form.name %}
+    {% url 'name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" no_edit=True %}
     {% include "core/_field.html" with field=form.dc_no %}
     {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.unit %}
     {% url 'wastage_name_add' as add_url %}{% include "core/_select_add.html" with field=form.wastage_name new_label="New wastage name" %}
     {% include "core/_field.html" with field=form.received_kgs %}
   </div></div></div>

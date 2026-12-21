@@ -1,4 +1,6 @@
 from django import forms
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.db import models
 from django.db.models import Q
 from django.forms import inlineformset_factory, modelform_factory
@@ -31,13 +33,30 @@ WIDGETS = {
 }
 
 
+# Dates that are meant to lie ahead (due, expected, notice end, planned leave): future allowed.
+FUTURE_DATE_FIELDS = {"due_date", "expected_date", "expected_return_date", "last_working_day", "from_date", "to_date"}
+
+
+def not_future(value):
+    today = timezone.localdate()
+    day = (timezone.localtime(value) if timezone.is_aware(value) else value).date() if hasattr(value, "date") else value
+    if day and day > today:
+        raise ValidationError("Future dates are not allowed.")
+
+
 def formfield_callback(f, **kwargs):
     for mf, w in WIDGETS.items():
         if type(f) is mf:
             kwargs["widget"] = w()
     if isinstance(f, models.TextField):
         kwargs["widget"] = forms.Textarea(attrs={"rows": 2})
-    return f.formfield(**kwargs)
+    field = f.formfield(**kwargs)
+    if isinstance(f, (models.DateField, models.DateTimeField)) and field is not None:
+        if f.name in FUTURE_DATE_FIELDS:
+            field.widget.attrs["data-allow-future"] = ""
+        else:
+            field.validators.append(not_future)
+    return field
 
 
 def style(form):

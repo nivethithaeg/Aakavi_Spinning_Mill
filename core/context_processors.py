@@ -2,7 +2,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 
 from .menu import HEADING, MENU, TOP
-from .models import get_profile, has_perm
+from .models import full_control, get_profile, has_perm
 
 
 def _asset_version():
@@ -40,6 +40,6 @@ def erp(request):
     menu = [(group, [(label, _url(user, label, name), bool(depth)) for label, module, name, *depth in entries
                      if has_perm(user, module)])
             for group, entries in MENU]
-    return {**ctx, "profile": get_profile(user), "menu": [m for m in menu if m[1]],
+    return {**ctx, "profile": get_profile(user), "can_delete_option": full_control(user), "menu": [m for m in menu if m[1]],
             "top_menu": [(label, _url(user, label, name), icon) for label, module, name, icon in TOP
                          if has_perm(user, module)]}

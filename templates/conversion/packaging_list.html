@@ -6,19 +6,20 @@
     {% include "core/_export.html" %}
   </div></div>
 <form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
-  <div class="col-auto"><label class="form-label small mb-0" for="f_q">Conversion Name</label><input id="f_q" name="q" value="{{ request.GET.q }}" class="form-control form-control-sm"></div>
+  {% include "core/_name_filter.html" with label="Conversion Name" %}
   <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_m">Packaging Material</label><select id="f_m" name="material" class="form-select form-select-sm"><option value="">All</option>{% for m, n, given, pending in summary %}<option {% if request.GET.material == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
 <div class="row g-2 mb-2">{% for m, n, given, pending in summary %}<div class="col-6 col-md-4 col-xl-3"><div class="tile"><div class="label">{{ m }} pending</div><div class="value {% if pending < 0 %}neg{% endif %}">{{ pending|num }}</div><div class="sub">given {{ given|num }} · {{ n }} per bag</div></div></div>{% endfor %}</div>
+{% include "core/_name_chosen.html" %}
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
-  <thead><tr><th>Date</th><th>Conversion Name</th><th>Packaging Material</th><th class="num">Quantity</th><th class="num">Used in received bags</th><th class="num">Pending</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.conversion_name }}</td><td>{{ o.packaging_material }}</td><td class="num">{{ o.quantity|num }}</td><td class="num">{{ o.used|num }}</td><td class="num fw-semibold {% if o.pending < 0 %}neg{% endif %}">{{ o.pending|num }}</td>
+  <thead><tr><th class="num">S.No</th><th>Conversion Name</th><th>Date</th><th>Packaging Material</th><th class="num">Quantity</th><th class="num">Used in received bags</th><th class="num">Pending</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.conversion_name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.packaging_material }}</td><td class="num">{{ o.quantity|num }}</td><td class="num">{{ o.used|num }}</td><td class="num fw-semibold {% if o.pending < 0 %}neg{% endif %}">{{ o.pending|num }}</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'packaging_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'packaging_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
   </tbody></table></div>
   {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
 </div>

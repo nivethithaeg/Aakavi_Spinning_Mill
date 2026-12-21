@@ -3,12 +3,11 @@
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url 'packaging_list' %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
-    {% for field in form %}{% include "core/_field.html" %}{% endfor %}
+    {% for field in form %}{% if field.name == "conversion_name" %}{% url 'name_add' as add_url %}{% include "core/_select_add.html" with field=field new_label="New name" no_edit=True %}{% else %}{% include "core/_field.html" %}{% endif %}{% endfor %}
     <div class="col-6 col-md-4 col-xl-3"><label class="form-label small mb-0" for="pkPending">Pending</label>
       <input id="pkPending" class="form-control form-control-sm bg-light fw-bold" readonly tabindex="-1">
       <div class="form-text small">All given to this conversion, less what the received bags used</div></div>
   </div></div></div>
-  <datalist id="conversionNames">{% for n in names %}<option value="{{ n }}"></option>{% endfor %}</datalist>
   <button class="btn btn-primary">Save</button>
 </form>
 {{ balances|json_script:"pkBalances" }}

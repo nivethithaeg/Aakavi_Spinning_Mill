@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{{ back }}" class="btn btn-sm btn-link">Back</a></div>
+{% if errors %}<div class="alert alert-danger py-2">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<form method="post" id="cost-form" data-actual="{{ actual }}" data-count="{{ count|default_if_none:'' }}">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+    <div class="col-sm-6 col-lg-3"><label class="form-label small mb-0" for="spindles">Total spindles</label>
+      <input id="spindles" name="spindles" value="{{ spindles }}" inputmode="numeric" class="form-control form-control-sm"></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label small mb-0" for="target">T.P (target production) kgs</label>
+      <input id="target" name="target_kgs" value="{{ target_kgs }}" inputmode="decimal" class="form-control form-control-sm"></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label small mb-0">A.P (actual production) kgs</label>
+      <input value="{{ actual|num }}" class="form-control form-control-sm" disabled><div class="form-text">From Production entries, spinning kgs</div></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label small mb-0">Average count</label>
+      <input value="{% if count is not None %}{{ count|num:2 }}{% else %}-{% endif %}" class="form-control form-control-sm" disabled><div class="form-text">From Production entries</div></div>
+  </div></div></div>
+  <div class="card mb-3"><div class="card-header fw-semibold">Cost amounts (Rs)</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Cost head</th><th class="num" style="width:14rem">Total Amt</th>
+        <th class="num">A.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="actual">{{ actual|num }}</span> kgs</div></th>
+        <th class="num">T.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="target"></span> kgs</div></th></tr></thead><tbody>
+      {% for head, value in heads %}<tr><td><label for="head_{{ head.pk }}" class="mb-0">{{ head.name }}</label></td>
+        <td><input id="head_{{ head.pk }}" name="head_{{ head.pk }}" value="{{ value }}" inputmode="decimal" class="form-control form-control-sm text-end" data-amount></td>
+        <td class="num" data-per="actual"></td><td class="num" data-per="target"></td></tr>{% endfor %}
+      {% for i, name, amount in new_rows %}<tr data-new-row><td><input name="new_name_{{ i }}" value="{{ name }}" placeholder="New cost head (e.g. Power)" aria-label="New cost head {{ i }}" class="form-control form-control-sm"></td>
+        <td><input name="new_amount_{{ i }}" value="{{ amount }}" inputmode="decimal" aria-label="Amount of new cost head {{ i }}" class="form-control form-control-sm text-end" data-amount></td>
+        <td class="num" data-per="actual"></td><td class="num" data-per="target"></td></tr>{% endfor %}
+      <tr class="no-print"><td colspan="4"><button type="button" class="btn btn-sm btn-outline-primary" id="add-head"><i class="bi bi-plus-lg"></i> Add cost head</button></td></tr>
+      <tr class="total"><td>Total</td><td class="num" data-total></td><td class="num" data-total-per="actual"></td><td class="num" data-total-per="target"></td></tr>
+      <tr class="total"><td>C.C <span class="small fw-normal text-muted">(Total Rs/kg ÷ average count)</span></td><td></td><td class="num" data-cc="actual"></td><td class="num" data-cc="target"></td></tr>
+      </tbody></table></div>
+    <div class="card-footer small text-muted">New cost head: type its name and amount in the empty row ("+ Add cost head" for one more row), then Save. Once saved it is listed on every unit and date.
+      Leave an amount empty to leave that cost head out of this day.</div>
+  </div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // A.P / T.P Rs a kg of each row, the total and C.C, worked out while typing (the list page shows the same once saved)
+  var form = document.getElementById("cost-form"), actual = parseFloat(form.dataset.actual) || 0,
+      count = parseFloat(form.dataset.count) || 0, target = document.getElementById("target");
+  function value(input) { var v = parseFloat((input.value || "").replace(/,/g, "")); return isNaN(v) ? null : v; }
+  function money(v) { return v === null ? "" : v.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function per(amount, kgs) { return amount === null || !kgs ? null : amount / kgs; }
+  function update() {
+    var kgs = {actual: actual, target: value(target) || 0}, total = null;
+    form.querySelector('[data-show="target"]').textContent = kgs.target.toLocaleString("en-IN");
+    form.querySelectorAll("[data-amount]").forEach(function (input) {
+      var amount = value(input), row = input.closest("tr");
+      if (amount !== null) total = (total || 0) + amount;
+      ["actual", "target"].forEach(function (k) { row.querySelector('[data-per="' + k + '"]').textContent = money(per(amount, kgs[k])); });
+    });
+    form.querySelector("[data-total]").textContent = money(total);
+    ["actual", "target"].forEach(function (k) {
+      var p = per(total, kgs[k]);
+      form.querySelector('[data-total-per="' + k + '"]').textContent = money(p);
+      form.querySelector('[data-cc="' + k + '"]').textContent = money(p === null || !count ? null : p / count);
+    });
+  }
+  form.addEventListener("input", update);
+  document.getElementById("add-head").addEventListener("click", function () {
+    // one more empty row for a new cost head: a copy of the last one, numbered on
+    var rows = form.querySelectorAll("[data-new-row]"), last = rows[rows.length - 1], row = last.cloneNode(true),
+        n = rows.length + 1;
+    form.querySelectorAll("[data-new-row] input").forEach(function (i) { var m = /_(\d+)$/.exec(i.name); if (m) n = Math.max(n, +m[1] + 1); });
+    row.querySelectorAll("input").forEach(function (input) {
+      input.value = "";
+      input.name = input.name.replace(/_\d+$/, "_" + n);
+      input.setAttribute("aria-label", input.getAttribute("aria-label").replace(/\d+$/, n));
+    });
+    row.querySelectorAll("[data-per]").forEach(function (cell) { cell.textContent = ""; });
+    last.after(row);
+    row.querySelector("input").focus();
+  });
+  update();
+})();
+</script>{% endblock %}

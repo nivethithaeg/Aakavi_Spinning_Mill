@@ -4,6 +4,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.utils import timezone
 
+from core.models import Unit
+
 POSITIVE = [MinValueValidator(Decimal("0.01"))]
 PERCENT = [MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("50"))]
 PHONE = RegexValidator(r"^\+?(?:[ -]?\d){10,13}$", "Enter a valid phone number (10 digits, country code optional).")
@@ -29,11 +31,14 @@ class SalesRecord(models.Model):
     PAID, UNPAID = "Paid", "Unpaid"
 
     date = models.DateField("Invoice Date", db_column="invoice_date", default=timezone.localdate, db_index=True)
+    # stored as the unit code (U1, U2, U3); empty only in sales entered before the field was added
+    unit = models.ForeignKey(Unit, to_field="code", db_column="unit", null=True, on_delete=models.PROTECT, related_name="+")
     name = models.CharField(max_length=150)
     invoice = models.CharField("Invoice Number", db_column="invoice_number", max_length=40)
     phone_number = models.CharField(max_length=20, validators=[PHONE])
     count = models.CharField(max_length=40, blank=True)
     kgs = models.DecimalField("Kgs", max_digits=14, decimal_places=3, validators=POSITIVE)
+    bags = models.PositiveIntegerField("Bags", default=0, blank=True)
     rate = models.DecimalField(max_digits=12, decimal_places=2, validators=POSITIVE)
     basic_amount = models.DecimalField(max_digits=16, decimal_places=2, editable=False)
     cgst_percent = models.DecimalField("CGST %", max_digits=5, decimal_places=2, validators=PERCENT)

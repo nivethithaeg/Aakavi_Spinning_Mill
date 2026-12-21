@@ -4,11 +4,13 @@
 <form method="post">{% csrf_token %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
 {% include "core/_field.html" with field=form.date %}
-{% include "core/_field.html" with field=form.name %}
+{% include "core/_field.html" with field=form.unit %}
+{% url 'name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" no_edit=True %}
 {% include "core/_field.html" with field=form.invoice %}
 {% include "core/_field.html" with field=form.phone_number %}
 {% include "core/_field.html" with field=form.count %}
 {% include "core/_field.html" with field=form.kgs %}
+{% include "core/_field.html" with field=form.bags %}
 {% include "core/_field.html" with field=form.rate %}
 <div class="col-6 col-md-4 col-xl-3"><label class="form-label small mb-0" for="so_basic">Basic amount (Rs)</label>
   <input id="so_basic" class="form-control form-control-sm bg-light" readonly tabindex="-1"></div>
@@ -21,4 +23,19 @@
   </div></div></div>
   <button class="btn btn-primary">Save</button>
 </form>
+{{ phones|json_script:"name-phones" }}
+<script>
+(function () {
+  // A name chosen that has Sales Records: its latest phone number fills the Phone Number (unless one was typed)
+  var phones = JSON.parse(document.getElementById("name-phones").textContent),
+      name = document.getElementById("{{ form.name.id_for_label }}"), phone = document.getElementById("{{ form.phone_number.id_for_label }}"),
+      filled = "";
+  function key(n) { return n.split(/\s+/).filter(Boolean).join(" ").toLowerCase(); }
+  name.addEventListener("change", function () {
+    var found = phones[key(name.value)];
+    if (phone.value && phone.value !== filled) return;      // typed by the user: keep it
+    phone.value = filled = found || "";
+  });
+})();
+</script>
 {% endblock %}

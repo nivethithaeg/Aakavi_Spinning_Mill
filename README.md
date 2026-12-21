@@ -1,6 +1,6 @@
 # AAKAVI Spinning Mills ERP
 
-> **Status, 15-12-2026:** the app is being rebuilt page by page. Only the **Dashboard** (`core/dashboard.py`), **Sales Record** (`sales/`), **Production and Wastage entries** (`spinning/`, with alerts above the 3% wastage norm), **Transfers** (`stock_transfer/`), **Inventory stock** (`core/inventory.py`, calculated from purchases, production and transfers; cones, cone covers and sacks less 40, 40 and 1 a bag; single and double yarn have no source yet), **Purchase orders** (`purchase/`), **Daily expenses, Receivable, Payable and Payment / Receipt** (`expenses/`), **Doubling Dispatches/Received and Wastage** (`doubling/`, with alerts above the 0.7% wastage norm), **Conversion Dispatches/Received, Wastage and Packaging Materials** (`conversion/`, with alerts above the 3% wastage norm), logins and
+> **Status, 15-12-2026:** the app is being rebuilt page by page. Only the **Dashboard** (`core/dashboard.py`), **Sales Record** (`sales/`), **Production and Wastage entries** (`spinning/`, with alerts above the 3% wastage norm), **Transfers** (`stock_transfer/`), **Inventory stock** (`core/inventory.py`, calculated from purchases, production and transfers; cones, cone covers and sacks less 40, 40 and 1 a bag; single and double yarn have no source yet), **Purchase orders** (`purchase/`), **Daily expenses, Receivable, Payable and Payment / Receipt** (`expenses/`), **Doubling Dispatches/Received and Wastage** (`doubling/`, with alerts above the 0.7% wastage norm), **Conversion Dispatches/Received, Wastage and Packaging Materials** (`conversion/`, with alerts above the 3% wastage norm), **Masters** (`core/masters.py`, the history of each customer, supplier, count, packaging material, fibre, doubling and conversion unit, read from the entries of the other pages), logins and
 > administration are active. The other modules described below are switched off: their code is still in the project, but
 > they are not in `INSTALLED_APPS` and their tables are gone, so `seed_demo`, `erp_setup` and `send_owner_report` do not
 > run. The full earlier code and data are in `backups/before_sales_record_full/`.
@@ -112,7 +112,7 @@ Department wastage alert thresholds are set on each department. Item reorder lev
 
 The software makes these configurable; they still need business decisions from the discovery workshop:
 
-- **Company structure:** legal entities, and unit names and GSTINs. Enter them in Masters → Units.
+- **Company structure:** legal entities, and unit names and GSTINs. Enter them at `/admin/core/unit/`.
 - **Doubling and conversion accounting:** the material-balance method, process-loss tolerances, wastage ownership and job/conversion rates. The default method is weight-for-weight: issued kg is accounted by accepted output + wastage + rejections + returns + approved loss.
 - **Wastage % basis and department thresholds.**
 - **Approval matrix and value thresholds** for each document.

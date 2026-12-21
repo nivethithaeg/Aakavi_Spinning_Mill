@@ -1,5 +1,7 @@
 """Bills still to be received / paid, after taking off the entries of the Payment / Receipt page.
 
+Bills to pay: unpaid Daily expenses, Doubling payments and Purchase orders (the total payment, to the supplier).
+
 Receipts are taken off a customer's unpaid Sales Records and payments off a party's unpaid bills (Daily expenses and
 doubling), oldest bill first. What is above the bills goes to the other side: an excess receipt is money we owe
 (Payable), an excess payment is money owed to us (Receivable). The party's next bill, or giving the money back, uses it
@@ -16,6 +18,7 @@ from django.dispatch import receiver
 from core.models import DocStatus
 from doubling.models import DoublingRecord
 from doubling.norms import name_key
+from purchase.models import PurchaseOrder
 from sales.models import SalesRecord
 
 from .models import Expense, PartyName, PaymentReceipt
@@ -73,7 +76,9 @@ def _bills(kind, as_of):
     return [Bill(x, x.payee, x.bill_no or x.doc_no, x.adjusted_amount or x.amount, x.unit_id, closed=x.adjusted_amount > 0)
             for x in expenses.select_related("category")] + \
            [Bill(d, d.name, f"DC {d.dc_no}", d.payment, d.unit.pk)
-            for d in DoublingRecord.objects.filter(payment__gt=0, date__lte=as_of).select_related("unit")]
+            for d in DoublingRecord.objects.filter(payment__gt=0, date__lte=as_of).select_related("unit")] + \
+           [Bill(p, p.supplier_id, p.invoice_number, p.total_payment, p.unit.pk)
+            for p in PurchaseOrder.objects.filter(total_payment__gt=0, date__lte=as_of).select_related("unit")]
 
 
 def balances(as_of=FAR, exclude=None):
@@ -95,6 +100,30 @@ def balances(as_of=FAR, exclude=None):
             if left:
                 other.append(Bill(x, x.name, f"Excess {kind.lower()} {x.date:%d-%m-%Y}", left))
     return sides
+
+
+def payable_roles():
+    """The tables of the Payables page, in order: Material payable, the other Purchase categories, then Conversion,
+    Doubling, Spares and Others (the Daily expense categories)."""
+    from purchase.models import PurchaseCategory
+    from .models import ExpenseCategory
+    roles = ExpenseCategory.PAYABLE_ROLES
+    bought = [c for c in PurchaseCategory.objects.values_list("name", flat=True) if c not in roles]
+    return [roles[0], *bought, *roles[1:]]
+
+
+def role_of(bill, roles):
+    """The table of the Payables page a bill is shown in."""
+    obj = bill.obj
+    if isinstance(obj, PurchaseOrder):
+        role = obj.category_id
+    elif isinstance(obj, DoublingRecord):
+        role = "Doubling"
+    elif isinstance(obj, PaymentReceipt):      # received more than the bills
+        role = "Others"
+    else:
+        role = obj.category.name
+    return role if role in roles else "Others"
 
 
 def known_names(*groups):

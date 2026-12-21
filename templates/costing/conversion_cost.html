@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>Costing <span class="text-muted fw-normal">· {{ title }}</span></h1>
+  <div class="d-flex gap-1 no-print">{% include "core/_export.html" %}</div></div>
+<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_date">Date</label><input id="f_date" type="date" name="date" value="{{ day|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Today</a></div>
+</div></form>
+<p class="small text-muted mb-2">A.P = that day's Production entries, spinning kgs. Average count = count × spinning kgs ÷ spinning kgs.
+  A.P / T.P columns: Rs a kg (amount ÷ production). C.C = the total Rs a kg ÷ the average count.</p>
+{% for t in tables %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="fw-semibold">Unit {{ t.unit_no }} <span class="fw-normal">(Total spindles {{ t.spindles|num }})</span></span>
+    <span class="text-muted small">{{ day|num }}</span>
+    {% if can_edit %}<a class="btn btn-sm btn-outline-primary py-0 no-print" href="{% url 'conversion_cost_entry' %}?date={{ day|date:'Y-m-d' }}&amp;unit={{ t.unit.code }}">{% if t.sheet %}Edit{% else %}Enter{% endif %}</a>{% endif %}
+    {% if can_delete and t.sheet %}<form method="post" action="{% url 'conversion_cost_delete' t.sheet.pk %}" class="d-inline no-print" data-confirm="Delete all of Unit {{ t.unit_no }} conversion cost on {{ day|num }} (spindles, T.P and every amount)?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}
+  </div>
+  {% if not t.actual %}<div class="px-3 pt-2 small text-danger">No Production entries for Unit {{ t.unit_no }} on {{ day|num }}, so A.P is 0.
+    {% if t.last_production %}<a href="?date={{ t.last_production|date:'Y-m-d' }}" class="no-print">Last production: {{ t.last_production|num }}</a>{% endif %}</div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead>
+      <tr><th rowspan="2" class="num">S.No</th><th rowspan="2">Average count {% if t.count is not None %}{{ t.count|num:2 }}{% else %}-{% endif %}</th>
+        <th rowspan="2" class="num">Total Amt</th><th class="num">A.P</th><th class="num">T.P</th>{% if can_delete %}<th rowspan="2" class="no-print"></th>{% endif %}</tr>
+      <tr><th class="num">{{ t.actual|num }} kgs</th><th class="num">{{ t.target|num }} kgs</th></tr>
+    </thead>
+    <tbody>
+    {% for head, amount, per_actual, per_target, pk in t.rows %}
+      <tr><td class="num">{{ forloop.counter }}</td><td>{{ head }}</td><td class="num">{{ amount|num:2 }}</td>
+        <td class="num">{{ per_actual|num:2 }}</td><td class="num">{{ per_target|num:2 }}</td>
+        {% if can_delete %}<td class="no-print text-nowrap"><form method="post" action="{% url 'conversion_cost_amount_delete' pk %}" class="d-inline" data-confirm="Delete {{ head }} of Unit {{ t.unit_no }} on {{ day|num }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form></td>{% endif %}</tr>
+    {% empty %}
+      <tr><td colspan="{% if can_delete %}6{% else %}5{% endif %}" class="text-center text-muted py-3">No costs entered for this date.{% if can_edit %} Click {% if t.sheet %}Edit{% else %}Enter{% endif %}.{% endif %}</td></tr>
+    {% endfor %}
+    {% if t.rows %}
+      <tr class="total"><td></td><td>Total</td><td class="num">{{ t.total|num:2 }}</td><td class="num">{{ t.per_actual|num:2 }}</td><td class="num">{{ t.per_target|num:2 }}</td>{% if can_delete %}<td class="no-print"></td>{% endif %}</tr>
+      <tr class="total"><td></td><td>C.C</td><td></td><td class="num">{{ t.cc_actual|num:2 }}</td><td class="num">{{ t.cc_target|num:2 }}</td>{% if can_delete %}<td class="no-print"></td>{% endif %}</tr>
+    {% endif %}
+    </tbody>
+  </table></div>
+</div>
+{% empty %}<div class="alert alert-secondary">No units.</div>
+{% endfor %}
+{% endblock %}

@@ -36,6 +36,9 @@ class Item(Choice):
 
 class PurchaseCategory(Choice):
     PACKAGING = "Packaging material"
+    SINGLE_YARN = "Single yarn stock"      # bought single yarn: Inventory adds it to the single yarn stock, by count
+    DOUBLE_YARN = "Double yarn stock"      # bought double yarn: Inventory adds it to the double yarn stock, by count
+    YARN = (SINGLE_YARN, DOUBLE_YARN)
 
     class Meta(Choice.Meta):
         db_table = "Purchase Category"
@@ -65,6 +68,8 @@ class PurchaseOrder(models.Model):
     # Cone, Cone Cover or Sack; only for the category "Packaging material"
     packaging_material = models.CharField("Packaging Material", max_length=20, blank=True,
                                           choices=[(m, m) for m in PackagingMaterial.PER_BAG])
+    # the yarn count; needed for the category "Double yarn stock" (Inventory shows double yarn by count)
+    count = models.CharField("Count", max_length=40, blank=True)
     invoice_number = models.CharField("Invoice Number", max_length=40)
     total_payment = models.DecimalField("Total Payment", max_digits=16, decimal_places=2, editable=False)
     remarks = models.TextField(blank=True)
@@ -81,6 +86,8 @@ class PurchaseOrder(models.Model):
             self.packaging_material = ""
         elif self.category_id and not self.packaging_material:
             raise ValidationError({"packaging_material": "Choose Cone, Cone Cover or Sack."})
+        if (self.category_id or "").casefold() in [c.casefold() for c in PurchaseCategory.YARN] and not (self.count or "").strip():
+            raise ValidationError({"count": f"Choose the count of the {self.category_id.lower().removesuffix(' stock')}."})
 
     def save(self, *args, **kwargs):
         def money(v):

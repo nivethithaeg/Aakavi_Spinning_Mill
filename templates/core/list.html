@@ -9,6 +9,7 @@
 </div>
 <form class="card card-body py-2 mb-2 filters no-print" method="get">
   <div class="row g-2 align-items-end">
+    {% if group_label %}{% include "core/_name_filter.html" with label=group_label %}{% endif %}
     <div class="col-auto"><label class="form-label small mb-0">Search</label><input name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="No., text..."></div>
     {% if is_doc or has_date %}
     <div class="col-auto"><label class="form-label small mb-0">From</label><input type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
@@ -29,13 +30,15 @@
     <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
   </div>
 </form>
+{% include "core/_name_chosen.html" %}
 <div class="card">
   <div class="table-responsive table-scroll">
     <table class="table table-sm table-hover align-middle">
-      <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}{% if row_actions %}<th class="no-print">Actions</th>{% endif %}</tr></thead>
+      <thead><tr>{% if group_label %}<th class="num">S.No</th><th>{{ group_label }}</th>{% endif %}{% for c in columns %}<th>{{ c }}</th>{% endfor %}{% if row_actions %}<th class="no-print">Actions</th>{% endif %}</tr></thead>
       <tbody>
       {% for obj, vals, edit_ok, delete_ok in rows %}
-        <tr style="cursor:pointer" onclick="location.href='{% if is_doc %}{% url 'doc_detail' dt.key obj.pk %}{% else %}{% url 'rec_detail' dt.key obj.pk %}{% endif %}'">
+        <tr style="cursor:pointer"{% if group_label %} class="{% if obj.group_first %}group-first{% else %}group-more{% endif %}"{% endif %} onclick="location.href='{% if is_doc %}{% url 'doc_detail' dt.key obj.pk %}{% else %}{% url 'rec_detail' dt.key obj.pk %}{% endif %}'">
+          {% if group_label %}<td class="num">{% if obj.group_first %}{{ obj.group_no }}{% endif %}</td><td>{% if obj.group_first %}{% include "core/_name_link.html" with name=obj.group_name %}{% endif %}</td>{% endif %}
           {% for v in vals %}
             {% if forloop.last and is_doc %}<td>{{ obj|list_status }}</td>
             {% elif forloop.counter0 == bill_col %}<td class="text-nowrap" onclick="event.stopPropagation()">
@@ -51,7 +54,7 @@
             {% if edit_ok %}<a href="{% if is_doc %}{% url 'doc_edit' dt.key obj.pk %}{% else %}{% url 'rec_edit' dt.key obj.pk %}{% endif %}" class="btn btn-sm btn-outline-primary py-0" title="Edit" aria-label="Edit {{ obj }}"><i class="bi bi-pencil"></i></a>{% endif %}
             {% if delete_ok %}<form method="post" class="d-inline" action="{% if is_doc %}{% url 'doc_action' dt.key obj.pk 'delete' %}{% else %}{% url 'rec_action' dt.key obj.pk 'delete' %}{% endif %}" data-confirm="Delete {{ obj }}? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0" title="Delete" aria-label="Delete {{ obj }}"><i class="bi bi-trash"></i></button></form>{% endif %}</td>{% endif %}
         </tr>
-      {% empty %}<tr><td colspan="{% if row_actions %}{{ columns|length|add:1 }}{% else %}{{ columns|length }}{% endif %}" class="text-center text-muted py-4">No records.</td></tr>
+      {% empty %}<tr><td colspan="{% if colspan %}{{ colspan }}{% elif row_actions %}{{ columns|length|add:1 }}{% else %}{{ columns|length }}{% endif %}" class="text-center text-muted py-4">No records.</td></tr>
       {% endfor %}
       </tbody>
     </table>

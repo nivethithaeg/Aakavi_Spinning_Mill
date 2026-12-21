@@ -1,8 +1,11 @@
-{# Dropdown with "+ Add". Needs: field, add_url, new_label. Optional: below, a template shown under it. Behaviour is in erp.js. #}
-<div class="col-12 col-md-4 col-xl-3" data-add-url="{{ add_url }}">
+{# Dropdown with "+ Add". Needs: field, add_url, new_label. Optional: below, a template shown under it; no_edit, to leave out
+   the Edit (rename) button. Owner / admin also get Edit and Delete, which ask a reason. Behaviour is in erp.js. #}
+{% load erp %}{% drop_hidden field %}<div class="col-12 col-md-4 col-xl-3" data-add-url="{{ add_url }}">
   <label class="form-label small mb-0" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
   <div class="input-group input-group-sm">{{ field }}
-    <button type="button" class="btn btn-outline-primary" data-add="open"><i class="bi bi-plus-lg"></i> Add</button></div>
+    <button type="button" class="btn btn-outline-primary" data-add="open"><i class="bi bi-plus-lg"></i> Add</button>{% if can_delete_option %}{% if not no_edit %}
+    <button type="button" class="btn btn-outline-secondary" data-add="rename" title="Rename the selected {{ field.label|lower }}" aria-label="Rename the selected {{ field.label|lower }}"><i class="bi bi-pencil"></i></button>{% endif %}
+    <button type="button" class="btn btn-outline-danger" data-add="delete" title="Delete the selected {{ field.label|lower }}" aria-label="Delete the selected {{ field.label|lower }}"><i class="bi bi-trash"></i></button>{% endif %}</div>
   <div class="input-group input-group-sm mt-1 d-none" data-add="box">
     <input class="form-control" data-add="name" maxlength="60" placeholder="{{ new_label }}" aria-label="{{ new_label }}">
     <button type="button" class="btn btn-primary" data-add="save">Save</button></div>
