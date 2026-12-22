@@ -14,20 +14,47 @@
   <div class="col-auto"><label class="form-label small mb-0" for="f_count">Count</label><select id="f_count" name="count" class="form-select form-select-sm"><option value="">All</option>{% for c in counts %}<option {% if request.GET.count == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_cat">Category</label><select id="f_cat" name="category" class="form-select form-select-sm"><option value="">All</option>{% for c in categories %}<option {% if request.GET.category == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_pay">Payment</label><select id="f_pay" name="payment" class="form-select form-select-sm"><option value="">All</option><option {% if request.GET.payment == 'Paid' %}selected{% endif %}>Paid</option><option {% if request.GET.payment == 'Unpaid' %}selected{% endif %}>Unpaid</option></select></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_mode">Mode</label><select id="f_mode" name="mode" class="form-select form-select-sm"><option value="">All</option>{% for m in modes %}<option {% if request.GET.mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
 {% include "core/_name_chosen.html" %}
+{% if charts.units %}
+<div class="row g-2 mb-2">
+  {% for c in charts.units %}
+  <div class="col-12 col-md-6 col-xl-4"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between"><span>Unit {{ c.no }} · Kgs sold per {{ charts.daily|yesno:"day,month" }}</span><span class="small text-muted">{{ c.kgs|num }} kg · ₹{{ c.amount|num:2 }}</span></div>
+    <div class="card-body py-1">{% if c.entries %}<div class="chart" id="sales_{{ forloop.counter }}"></div>{% else %}<div class="text-center text-muted small py-5">No sales.</div>{% endif %}</div>
+  </div></div>
+  {% endfor %}
+</div>
+{% endif %}
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
-  <thead><tr><th class="num">S.No</th><th>Name</th><th>Invoice Date</th><th>Unit</th><th>Invoice Number</th><th>Phone Number</th><th>Count</th><th class="num">Kgs</th><th class="num">Bags</th><th class="num">Rate</th><th class="num">Basic Amount</th><th class="num">CGST %</th><th class="num">SGST %</th><th class="num">Total Amount</th><th>Category</th><th>Payment</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.invoice }}</td><td>{{ o.phone_number }}</td><td>{{ o.count }}</td><td class="num">{{ o.kgs|num }}</td><td class="num">{{ o.bags|num:0 }}</td><td class="num">{{ o.rate|num:2 }}</td><td class="num">{{ o.basic_amount|num:2 }}</td><td class="num">{{ o.cgst_percent|num }}%</td><td class="num">{{ o.sgst_percent|num }}%</td><td class="num fw-semibold">{{ o.total_amount|num:2 }}</td><td>{{ o.category_id }}</td>
+  <thead><tr><th class="num">S.No</th><th>Name</th><th>Invoice Date</th><th>Unit</th><th>Invoice Number</th><th>Phone Number</th><th>Count</th><th class="num">Kgs</th><th class="num">Bags</th><th class="num">Rate</th><th class="num">Basic Amount</th><th class="num">CGST %</th><th class="num">SGST %</th><th class="num">Total Amount</th><th>Category</th><th>Mode</th><th>Payment</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.invoice }}</td><td>{{ o.phone_number }}</td><td>{{ o.count }}</td><td class="num">{{ o.kgs|num }}</td><td class="num">{{ o.bags|num:0 }}</td><td class="num">{{ o.rate|num:2 }}</td><td class="num">{{ o.basic_amount|num:2 }}</td><td class="num">{{ o.cgst_percent|num }}%</td><td class="num">{{ o.sgst_percent|num }}%</td><td class="num fw-semibold">{{ o.total_amount|num:2 }}</td><td>{{ o.category_id }}</td><td>{{ o.mode_label }}</td>
     <td>{% if o.payment_terms_status == 'Paid' %}<span class="badge bg-success">Paid</span>{% else %}<span class="badge bg-danger">Unpaid</span>{% endif %}</td>
     {% if can_edit %}<td class="text-nowrap no-print">
       <a href="{% url 'sales_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if o.payment_terms_status != 'Paid' %}<form method="post" action="{% url 'sales_paid' o.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-success py-0">Mark paid</button></form>{% endif %}
       {% if can_delete %}<form method="post" action="{% url 'sales_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="17" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
-  {% if page.object_list %}<tr class="total"><td colspan="7">Total ({{ page.paginator.count }} records)</td><td class="num">{{ totals.kgs|num }}</td><td class="num">{{ totals.bags|default:0|num:0 }}</td><td></td><td class="num">{{ totals.basic|num:2 }}</td><td></td><td></td><td class="num">{{ totals.total|num:2 }}</td><td colspan="3"></td></tr>{% endif %}
+  {% empty %}<tr><td colspan="18" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
+  {% if page.object_list %}<tr class="total"><td colspan="7">Total ({{ page.paginator.count }} records)</td><td class="num">{{ totals.kgs|num }}</td><td class="num">{{ totals.bags|default:0|num:0 }}</td><td></td><td class="num">{{ totals.basic|num:2 }}</td><td></td><td></td><td class="num">{{ totals.total|num:2 }}</td><td colspan="4"></td></tr>{% endif %}
   </tbody></table></div>
   {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+{% if charts.units %}{{ charts.units|json_script:"salesData" }}
+<script>
+// One y-scale for every unit, so the bars compare across the charts
+(function () {
+  var charts = JSON.parse(document.getElementById("salesData").textContent);
+  var max = Math.max.apply(null, [0].concat.apply([], charts.map(function (c) { return c.points.map(function (p) { return p[1] || 0; }); })));
+  charts.forEach(function (c, i) {
+    var el = document.getElementById("sales_" + (i + 1));
+    if (!el) return;
+    ERPChart.render(el, c.points, {kind: "bar", unit: "kg", max: max,
+      label: "Unit " + c.no + " kgs sold: " + c.points.map(function (p) { return p[0] + " " + (p[1] == null ? "no sales" : p[1] + " kg"); }).join(", ")});
+  });
+})();
+</script>{% endif %}
 {% endblock %}

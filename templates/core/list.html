@@ -56,6 +56,9 @@
         </tr>
       {% empty %}<tr><td colspan="{% if colspan %}{{ colspan }}{% elif row_actions %}{{ columns|length|add:1 }}{% else %}{{ columns|length }}{% endif %}" class="text-center text-muted py-4">No records.</td></tr>
       {% endfor %}
+      {% if totals and rows %}<tr class="total">{% if group_label %}<td></td><td>Total ({{ page.paginator.count }} records)</td>{% endif %}
+        {% for t in totals %}<td class="num">{% if t is not None %}{{ t|num }}{% elif forloop.first and not group_label %}Total ({{ page.paginator.count }} records){% endif %}</td>{% endfor %}
+        {% if row_actions %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
       </tbody>
     </table>
   </div>

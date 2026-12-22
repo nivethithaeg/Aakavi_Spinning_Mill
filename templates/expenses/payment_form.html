@@ -6,6 +6,7 @@
     {% url 'payment_name_add' as add_url %}{% include "core/_select_add.html" with field=form.name new_label="New name" no_edit=True %}
     {% include "core/_field.html" with field=form.date %}
     {% include "core/_field.html" with field=form.mode %}
+    {% include "core/_field.html" with field=form.cash_at %}
     <div class="col-12 m-0"></div>
     <div class="col-12 col-md-4 col-xl-3"><div class="small" id="typeLabel">Receipt / Payment <span class="text-danger">*</span></div>
       <div class="btn-group btn-group-sm w-100" role="group" aria-labelledby="typeLabel">

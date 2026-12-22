@@ -1,6 +1,7 @@
 from django.urls import reverse
 from django.utils.text import slugify
 
+from . import roles
 from .menu import HEADING, MENU, TOP
 from .models import full_control, get_profile, has_perm
 
@@ -37,9 +38,11 @@ def erp(request):
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
         return ctx
+    profile = get_profile(user)
+    groups = None if user.is_superuser else roles.MENU_GROUPS.get(profile.role)
     menu = [(group, [(label, _url(user, label, name), bool(depth)) for label, module, name, *depth in entries
                      if has_perm(user, module)])
-            for group, entries in MENU]
-    return {**ctx, "profile": get_profile(user), "can_delete_option": full_control(user), "menu": [m for m in menu if m[1]],
+            for group, entries in MENU if groups is None or group in groups]
+    return {**ctx, "profile": profile, "can_delete_option": full_control(user), "menu": [m for m in menu if m[1]],
             "top_menu": [(label, _url(user, label, name), icon) for label, module, name, icon in TOP
                          if has_perm(user, module)]}

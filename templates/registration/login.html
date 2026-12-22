@@ -2,15 +2,17 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · AAKAVI ERP</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="{% static 'css/erp.css' %}" rel="stylesheet"></head>
-<body class="d-flex align-items-center justify-content-center" style="min-height:100vh">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="{% static 'css/erp.css' %}" rel="stylesheet">
+<link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}"><meta name="theme-color" content="#ffffff"></head>
+<body class="login-page d-flex flex-column align-items-center justify-content-center" style="min-height:100vh">
+<img src="{% static 'img/logo.png' %}" alt="AAKAVI Spinning Mill" class="login-logo">
 <form method="post" onsubmit="if(this.dataset.sent){return false}this.dataset.sent=1;this.querySelector('button').disabled=true" class="card p-4 shadow-sm" style="width:340px">{% csrf_token %}
-  <h5 class="mb-0" style="color:#16325c">AAKAVI Spinning Mills</h5>
-  <div class="text-muted small mb-3">ERP sign in</div>
+  <h5 class="mb-3" style="color:var(--brand-ink)">ERP sign in</h5>
   {% if request.GET.expired %}<div class="alert alert-warning py-1 small">The sign-in page had expired. Please sign in again.</div>{% endif %}
   {% if form.errors %}<div class="alert alert-danger py-1 small">Invalid username or password.</div>{% endif %}
   <label class="form-label small">Username</label><input name="username" class="form-control mb-2" autofocus required>
   <label class="form-label small">Password</label><input type="password" name="password" class="form-control mb-3" required>
   <input type="hidden" name="next" value="{{ next }}">
-  <button class="btn btn-primary w-100" style="background:#16325c">Sign in</button>
+  <button class="btn btn-primary w-100">Sign in</button>
 </form></body></html>

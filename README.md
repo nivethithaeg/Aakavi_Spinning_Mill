@@ -24,7 +24,7 @@ Open http://127.0.0.1:8000. Every demo user has the password `Aakavi@123`.
 |---|---|---|
 | owner | Owner / Director (superuser) | all |
 | admin | ERP Administrator (same modules and approvals as the owner) | all |
-| manager1 / manager2 | Unit Manager | U1 / U2 |
+| manager / manager2 | Unit Manager | U1 / U2 |
 | accounts | Accounts User | all |
 | stores1 / stores2 | Stores User | U1 / U2 |
 | prod1 | Production Supervisor | U1 |

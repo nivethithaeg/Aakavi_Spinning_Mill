@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "core/_export.html" %}</div>
+<form method="post"{% if can_enter %} data-confirm="The current balance can be entered only once and cannot be changed after saving. Save?"{% endif %}>{% csrf_token %}
+  <div class="card mb-3" style="max-width:560px"><div class="card-body">
+    {{ form.non_field_errors }}
+    {% for field in form %}
+    <div class="row g-2 align-items-center mb-2">
+      <label class="col-5 col-form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if can_enter %} <span class="text-danger">*</span>{% endif %}</label>
+      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span>{{ field }}</div>{{ field.errors }}</div>
+    </div>
+    {% endfor %}
+    {% if saved %}
+    <div class="small text-muted mt-2"><i class="bi bi-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
+    {% elif not can_enter %}
+    <div class="small text-muted mt-2">Not entered yet. Only the administrator can enter the current balance.</div>
+    {% else %}
+    <div class="small text-muted mt-2">Can be entered only once. After saving it cannot be changed.</div>
+    {% endif %}
+  </div></div>
+  {% if can_enter %}<button class="btn btn-primary" id="saveBalance">Save</button>{% endif %}
+</form>
+{% if data %}
+<div class="card mb-3" style="max-width:720px">
+  <div class="card-header d-flex justify-content-between"><b>Current balance</b><span class="small text-muted">As on {{ today|date:"d-m-Y" }}</span></div>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th></th><th class="num">Bank Transfer Rs</th><th class="num">Cash Rs</th></tr></thead><tbody>
+    {% for label, sign, vals in data.rows %}<tr><td>{% if sign %}<span class="text-muted me-1">{{ sign }}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
+    <tr class="total fw-bold"><td>= Current balance</td>{% for v in data.total %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
+  </tbody></table></div>
+  <div class="card-footer small text-muted">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank Transfer.{% if data.sales_without_mode %}
+    <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ data.sales_without_mode }} paid sales record{{ data.sales_without_mode|pluralize }} without a mode {{ data.sales_without_mode|pluralize:"is,are" }} not counted.</span>{% endif %}</div>
+</div>
+{% endif %}
+<div class="card mb-3" style="max-width:720px" id="transfers">
+  <div class="card-header d-flex justify-content-between align-items-center"><span><b>Transfer history</b> <span class="small text-muted fw-normal ms-1">Cash between HO and Mill</span></span>
+    {% if can_transfer %}<button class="btn btn-sm btn-primary no-print" type="button" data-bs-toggle="collapse" data-bs-target="#transferBox" aria-expanded="{{ transfer_open|yesno:'true,false' }}" aria-controls="transferBox"><i class="bi bi-plus-lg"></i> New entry</button>{% endif %}</div>
+  {% if can_transfer %}
+  <form method="post" action="{% url 'cash_transfer' %}" id="transferBox" class="collapse{% if transfer_open %} show{% endif %} no-print">{% csrf_token %}
+    <div class="card-body border-bottom">
+      {{ transfer_form.non_field_errors }}
+      <div class="row g-2 align-items-stretch">
+        <div class="col"><div class="border rounded p-2 h-100" style="background:var(--brand-tint)">
+          <label class="form-label small fw-semibold mb-1" for="{{ transfer_form.from_place.id_for_label }}">From <span class="text-danger">*</span></label>
+          {{ transfer_form.from_place }}{{ transfer_form.from_place.errors }}</div></div>
+        <div class="col-auto d-flex align-items-center text-muted"><i class="bi bi-arrow-right fs-4" aria-hidden="true"></i></div>
+        <div class="col"><div class="border rounded p-2 h-100" style="background:var(--brand-tint)">
+          <label class="form-label small fw-semibold mb-1" for="{{ transfer_form.to_place.id_for_label }}">To <span class="text-danger">*</span></label>
+          {{ transfer_form.to_place }}{{ transfer_form.to_place.errors }}</div></div>
+      </div>
+      <div class="row g-2 mt-1 align-items-end">
+        <div class="col-sm-5"><label class="form-label small fw-semibold mb-1" for="{{ transfer_form.amount.id_for_label }}">Cash <span class="text-danger">*</span></label>
+          <div class="input-group"><span class="input-group-text">Rs</span>{{ transfer_form.amount }}</div>{{ transfer_form.amount.errors }}</div>
+        <div class="col-sm-4"><label class="form-label small fw-semibold mb-1" for="{{ transfer_form.date.id_for_label }}">Date</label>{{ transfer_form.date }}{{ transfer_form.date.errors }}</div>
+        <div class="col-sm-3"><button class="btn btn-primary w-100"><i class="bi bi-arrow-left-right"></i> Transfer</button></div>
+      </div>
+    </div>
+  </form>
+  {% endif %}
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th class="num">S.No</th><th>Date</th><th>From</th><th>To</th><th class="num">Cash Rs</th><th>Entered by</th>{% if can_delete_transfer %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+    {% for t in transfers %}<tr><td class="num">{{ forloop.counter }}</td><td class="text-nowrap">{{ t.date|date:"d-m-Y" }}</td><td>{{ t.from_place }}</td><td>{{ t.to_place }}</td><td class="num">{{ t.amount|num:2 }}</td><td class="small text-muted">{{ t.entered_by.get_username|default:"" }}</td>
+      {% if can_delete_transfer %}<td class="no-print"><form method="post" action="{% url 'cash_transfer_delete' t.pk %}" class="d-inline" data-confirm="Delete {{ t }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form></td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">No transfers yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

@@ -17,7 +17,8 @@ from . import workflow
 from .exports import export
 from .grouping import by_name, grouped_page, only_name
 from .forms import formfield_callback, line_formset, model_form, prepare, style
-from .models import Attachment, AuditLog, DocStatus, Unit, audit, full_control, has_perm, user_unit_ids
+from . import roles
+from .models import Attachment, AuditLog, DocStatus, Unit, audit, full_control, get_profile, has_perm, user_unit_ids
 from .registry import DOCS, RECORDS, attr, build
 
 
@@ -188,6 +189,28 @@ def apply_filters(request, qs, model, filters, search, date_field):
     return qs, widgets
 
 
+def _amount_totals(request, qs, model, columns):
+    """Owner and Admin see a total under each amount column: the sum of every entry the filters keep, not one page."""
+    user = request.user
+    if not (user.is_superuser or get_profile(user).role in (roles.OWNER, roles.ADMIN)):
+        return None
+    totals, any_total = [], False
+    for label, field in columns:
+        is_amount = isinstance(field, str) and "amount" in label.lower()
+        if is_amount:
+            try:
+                is_amount = isinstance(model._meta.get_field(field), models.DecimalField)
+            except Exception:
+                is_amount = False
+        if is_amount:
+            totals.append(sum((getattr(o, field) or 0 for o in qs), Decimal(0)) if isinstance(qs, list)
+                          else qs.aggregate(s=models.Sum(field))["s"] or Decimal(0))
+            any_total = True
+        else:
+            totals.append(None)
+    return totals if any_total else None
+
+
 def _export_or_none(request, title, cols, objs):
     fmt = request.GET.get("export")
     if fmt:
@@ -227,7 +250,7 @@ def doc_list(request, key):
     return render(request, "core/list.html", {
         "dt": dt, "title": dt.plural, "columns": [c[0] for c in columns],
         "colspan": len(columns) + (2 if dt.group_by else 0) + (1 if full_control(request.user) else 0), "rows": rows, "page": page,
-        "group_label": dt.group_by[0] if dt.group_by else "",
+        "group_label": dt.group_by[0] if dt.group_by else "", "totals": _amount_totals(request, qs, dt.model, columns),
         "bill_col": next((i for i, c in enumerate(columns) if c[0] == "Bill"), -1),
         "filters": widgets, "statuses": DocStatus.choices, "is_doc": True, "row_actions": full_control(request.user),
         "can_create": has_perm(request.user, dt.module, "edit"),
@@ -573,6 +596,7 @@ def rec_list(request, key):
     level = "approve" if rt.module == "masters" else "edit"
     return render(request, "core/list.html", {
         "dt": rt, "title": rt.plural, "columns": [c[0] for c in rt.columns], "rows": rows, "page": page,
+        "totals": _amount_totals(request, qs, rt.model, rt.columns),
         "filters": widgets, "is_doc": False, "has_date": bool(rt.date_field), "row_actions": full_control(request.user),
         "can_create": rt.creatable and has_perm(request.user, rt.module, level if rt.module == "masters" else "edit"),
         "create_url": reverse("rec_create", args=[key]),

@@ -6,7 +6,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.forms import modelform_factory
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -25,7 +25,7 @@ from doubling.norms import name_key
 from doubling.views import between_dates
 from sales.models import SalesCategory, SalesRecord
 
-from .models import ExpenseCategory, PartyName, PaymentReceipt
+from .models import CashTransfer, CurrentBalance, ExpenseCategory, PartyName, PaymentReceipt
 from .settlement import OTHER, PAYMENT, RECEIPT, balances, known_names, payable_roles, role_of
 from purchase.models import PurchaseOrder
 
@@ -121,7 +121,7 @@ def receivable(request):
     name_field, match = _name_filter(request, (bills[0].name for bills in groups.values()))
     if match:
         groups = {k: bills for k, bills in groups.items() if match(bills[0].name)}
-    due_field, overdue = _due_filter(request, as_of, "Days since invoice")
+    due_field, overdue = _due_filter(request, as_of, "Due Date")
     if overdue:     # only the bills older than the days chosen
         groups = {k: [b for b in bills if overdue(b.date)] for k, bills in groups.items()}
         groups = {k: bills for k, bills in groups.items() if bills}
@@ -137,16 +137,16 @@ def receivable(request):
         running = ZERO
         for i, b in enumerate(groups[key]):
             running += b.balance
-            rows.append([n if i == 0 else "", b.name if i == 0 else "", b.date, b.label, b.amount, b.settled or "", running,
-                         _age(as_of, b.date), "" if b.is_excess else b.obj.category_id])
+            rows.append([n if i == 0 else "", b.name if i == 0 else "", b.date, _age(as_of, b.date), b.label, b.amount,
+                         b.settled or "", running, "" if b.is_excess else b.obj.category_id])
             page, allowed = ("payment_edit", can_edit_payment) if b.is_excess else ("sales_edit", can_edit)
             link = {1: f"{reverse('receivable_party')}?{urlencode({'name': b.name, 'as_of': as_of})}"} if i == 0 else {}
-            links.append({**link, 3: reverse(page, args=[b.obj.pk])} if allowed else link)
+            links.append({**link, 4: reverse(page, args=[b.obj.pk])} if allowed else link)
             classes.append("group-first" if i == 0 else "group-more")
         total += running
     return _render(request, "Receivables", as_of, dict(
-        columns=["S.No", "Name", "Invoice date", "Invoice number", "Value Rs", "Received Rs", "Balance Rs",
-                 "Days since invoice", "Category"],
+        columns=["S.No", "Name", "Invoice date", "Due Date", "Invoice number", "Value Rs", "Received Rs", "Balance Rs",
+                 "Category"],
         rows=rows, cell_links=links, row_classes=classes,
         summary=_summary("Total receivable (Rs)", total, len(groups), len(rows)),
         notes="Sales Records marked Unpaid, less the receipts entered in Payment / Receipt (taken off the oldest bill first). "
@@ -273,27 +273,28 @@ def payable(request):
             role_total = sum((f[4].balance for f in found if f[0] == k), ZERO)
             sections.append((len(rows), f"{ROLES[k]} · Rs {role_total:,.2f}"))
             tables.append(dict(title=ROLES[k], total=role_total, parties=0, rows=[],
-                               columns=[("S.No", True), ("Party name", False), ("Date", False), (f"{ROLES[k]} Rs", True),
-                                        ("Due Days", False), ("Total Balance", True)]))
+                               columns=[("S.No", True), ("Party name", False), ("Date", False), ("Due Days", False),
+                                        (f"{ROLES[k]} Rs", True), ("Total Balance", True)]))
         first = (k, key) != last
         if first:
-            n, last = n + 1, (k, key)
+            n, last, running = n + 1, (k, key), ZERO
             tables[-1]["parties"] += 1
+        running += b.balance        # Total Balance: running total of the party's bills in this role
         roles = [b.balance if i == k else "" for i in range(len(ROLES))]
-        rows.append([n if first else "", name if first else "", b.date, *roles, _age(as_of, b.date), b.amount])
+        rows.append([n if first else "", name if first else "", b.date, _age(as_of, b.date), *roles, running])
         link = {1: f"{reverse('payable_party')}?{urlencode({'name': name, 'as_of': as_of})}"} if first else {}
-        links.append({**link, k + 3: url} if url else link)
+        links.append({**link, k + 4: url} if url else link)
         classes.append("group-first" if first else "group-more")
         tables[-1]["rows"].append(("group-first" if first else "group-more", [
-            (tables[-1]["parties"] if first else "", ""), (name if first else "", link.get(1, "")), (b.date, ""), (b.balance, url),
-            (_age(as_of, b.date), ""), (b.amount, "")]))
+            (tables[-1]["parties"] if first else "", ""), (name if first else "", link.get(1, "")), (b.date, ""), (_age(as_of, b.date), ""),
+            (b.balance, url), (running, "")]))
         total += b.balance
     for t in tables:
         t["sub"] = f"· {t['parties']} part{'y' if t['parties'] == 1 else 'ies'} · {len(t['rows'])} bill{'' if len(t['rows']) == 1 else 's'}"
-        t["totals"] = ["Total", "", "", t["total"], "", ""]
+        t["totals"] = ["Total", "", "", "", t["total"], ""]
     return _render(request, "Payables", as_of, dict(
-        columns=["S.No", "Party name", "Date", *ROLES, "Due Days", "Total Balance"],
-        header_groups=[(None, 3), ("Roles", len(ROLES)), (None, 2)],
+        columns=["S.No", "Party name", "Date", "Due Days", *ROLES, "Total Balance"],
+        header_groups=[(None, 4), ("Roles", len(ROLES)), (None, 1)],
         rows=rows, cell_links=links, row_classes=classes,
         summary=_summary("Total payable (Rs)", total, len({f[1] for f in found}), len(rows)), sections=sections, tables=tables,
         notes="Balance still to be paid on each bill: payments entered in Payment / Receipt are taken off the oldest bill "
@@ -301,7 +302,8 @@ def payable(request):
               "Others. Doubling also has the payment (received kgs x job charge) from Doubling Dispatches/Received, and each "
               "Purchase order the total payment to the supplier, in a table of its Purchase category. "
               "A receipt above the customer's bills is shown under Others as an excess. "
-              "Date (next to the party name) and Total Balance = the date and full amount of the bill as entered (Daily expenses, Doubling). "
+              "Date (next to the party name) = the date of the bill as entered (Daily expenses, Doubling). "
+              "Total Balance = running total for each party, so the party's last row is its total payable. "
               "Rows follow the roles: Material payable first, then Conversion, Doubling, Spares and Others, each by party name. "
               "From / To: the bills dated in that period, with what is left to pay on them on the To date. "
               "Click a name for all its entries from the first one."),
@@ -399,6 +401,111 @@ def payable_party(request):
 
 
 # ------------------------------------------------------------------ Payment / Receipt
+def balance_breakdown(saved):
+    """The current Bank Transfer and Cash balance: the amount the administrator entered, plus the receipts and the
+    paid Sales Records, less the payments and the paid Daily expenses, of each mode. Only entries dated on or after the day it was entered count:
+    the entered amount already holds what came before."""
+    modes = [PaymentReceipt.BANK, PaymentReceipt.CASH]
+    since = timezone.localtime(saved.entered_at).date()
+
+    def by_mode(qs, amount):
+        got = dict(qs.filter(date__gte=since).order_by().values("mode").annotate(s=Sum(amount)).values_list("mode", "s"))
+        return [got.get(m) or Decimal(0) for m in modes]
+
+    entries = PaymentReceipt.objects.all()
+    receipts = by_mode(entries.filter(entry_type=RECEIPT), "amount")
+    # a paid sale counts for the part not already received through a Receipt (adjusted_amount), as in the ledger
+    sales = by_mode(SalesRecord.objects.filter(payment_terms_status=SalesRecord.PAID), F("total_amount") - F("adjusted_amount"))
+    payments = by_mode(entries.filter(entry_type=PAYMENT), "amount")
+    # paid Daily expenses: Cash off Cash, every other mode (bank transfer, cheque, UPI, card) off Bank Transfer;
+    # the part not already paid through a Payment entry (adjusted_amount), as in the ledger
+    from .models import Expense
+    from .settlement import LIVE
+    paid = Expense.objects.filter(payment_status="PAID", status__in=LIVE, date__gte=since).order_by()
+    net = Sum(F("amount") - F("adjusted_amount"))
+    cash_out = paid.filter(payment_mode="CASH").aggregate(s=net)["s"] or Decimal(0)
+    bank_out = paid.exclude(payment_mode="CASH").aggregate(s=net)["s"] or Decimal(0)
+    expenses = [bank_out, cash_out]
+    entered = [saved.bank_transfer, saved.cash]
+    rows = [(f"Entered balance ({since:%d-%m-%Y})", "", entered), ("Receipts", "+", receipts),
+            ("Sales Records - Paid", "+", sales), ("Payments", "-", payments), ("Daily expenses - Paid", "-", expenses)]
+    total = [e + r + s - p - x for e, r, s, p, x in zip(entered, receipts, sales, payments, expenses)]
+    no_mode = SalesRecord.objects.filter(payment_terms_status=SalesRecord.PAID, mode="", date__gte=since).count()
+    return {"since": since, "rows": rows, "total": total, "sales_without_mode": no_mode}
+
+
+def current_balance(request, transfer_form=None):
+    """Bank Transfer and Cash balance: entered once, by the administrator only; then read-only for everyone,
+    with receipts and paid sales added and payments and paid expenses taken off (balance_breakdown)."""
+    need(request, "accounts")
+    saved = CurrentBalance.objects.first()
+    data = balance_breakdown(saved) if saved else None
+    if request.GET.get("export"):
+        cols = ["", "Bank Transfer Rs", "Cash Rs"]
+        if not data:
+            return export(request.GET["export"], "Current balance", cols, [], "Not entered yet")
+        rows = [[f"{sign} {label}".strip(), *vals] for label, sign, vals in data["rows"]] + [["Current balance", *data["total"]]]
+        return export(request.GET["export"], "Current balance", cols, rows, f"As on {timezone.localdate():%d-%m-%Y}")
+    can_enter = saved is None and full_control(request.user)
+    Form = modelform_factory(CurrentBalance, fields=["bank_transfer", "cash"], formfield_callback=formfield_callback)
+    if request.method == "POST" and transfer_form is None:
+        if not can_enter:
+            raise PermissionDenied("The current balance is already entered." if saved else
+                                   "Only the administrator can enter the current balance.")
+        form = style(Form(request.POST))
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.entered_by = request.user
+            obj.save()
+            messages.success(request, "Current balance saved. It cannot be changed now.")
+            return redirect("current_balance")
+    else:
+        form = style(Form(instance=saved))
+    if not can_enter:
+        for f in form.fields.values():
+            f.disabled = True
+    return render(request, "expenses/current_balance.html",
+                  {"title": "Current balance", "form": form, "saved": saved, "can_enter": can_enter, "data": data,
+                   "today": timezone.localdate(), **_transfer_context(request, transfer_form)})
+
+
+TransferForm = modelform_factory(CashTransfer, fields=["date", "from_place", "to_place", "amount"], formfield_callback=formfield_callback)
+
+
+def _transfer_context(request, form=None):
+    """The Transfer box and its history on the Current balance page."""
+    can_edit = has_perm(request.user, "accounts", "edit")
+    return {"transfer_form": form or style(TransferForm()), "transfers": CashTransfer.objects.select_related("entered_by")[:200],
+            "can_transfer": can_edit, "can_delete_transfer": can_edit and full_control(request.user),
+            "transfer_open": form is not None}
+
+
+@require_POST
+def cash_transfer(request):
+    """Transfer box: cash from HO to the Mill or from the Mill to HO."""
+    need(request, "accounts", "edit")
+    form = style(TransferForm(request.POST))
+    if form.is_valid():
+        rec = form.save(commit=False)
+        rec.entered_by = request.user
+        rec.save()
+        messages.success(request, f"Saved: {rec}.")
+        return redirect(reverse("current_balance") + "#transfers")
+    return current_balance(request, transfer_form=form)    # shows the errors, Transfer box open
+
+
+@require_POST
+def cash_transfer_delete(request, pk):
+    need(request, "accounts", "edit")
+    if not full_control(request.user):
+        raise PermissionDenied("Only the owner or administrator can delete.")
+    rec = get_object_or_404(CashTransfer, pk=pk)
+    label = str(rec)
+    rec.delete()
+    messages.success(request, f"Deleted: {label}.")
+    return redirect(reverse("current_balance") + "#transfers")
+
+
 def payment_list(request):
     need(request, "accounts")
     g, qs = request.GET, PaymentReceipt.objects.all()
@@ -412,7 +519,7 @@ def payment_list(request):
     qs = only_name(qs, "name", request)
     if g.get("export"):
         return export(g["export"], "Payment / Receipt", ["Date", "Name", "Mode", "Receipt Rs", "Payment Rs"],
-                      [[o.date, o.name, o.mode, o.amount if o.entry_type == RECEIPT else "",
+                      [[o.date, o.name, o.mode_label, o.amount if o.entry_type == RECEIPT else "",
                         o.amount if o.entry_type == PAYMENT else ""] for o in by_name(qs, "name", oldest_first=bool(g.get("name")))[:20000]])
     params = g.copy()
     params.pop("page", None)
@@ -434,7 +541,7 @@ def payment_form(request, pk=None):
     names = {k: v for k, v in {**all_names(), **known_names(*groups.values())}.items() if k not in hidden}
     if obj:
         names[name_key(obj.name)] = obj.name
-    Form = modelform_factory(PaymentReceipt, fields=["name", "date", "mode", "entry_type", "amount"],
+    Form = modelform_factory(PaymentReceipt, fields=["name", "date", "mode", "cash_at", "entry_type", "amount"],
                              formfield_callback=formfield_callback)
     Form.base_fields["name"] = forms.ChoiceField(choices=[("", "---------")] + [(n, n) for n in names.values()])
     form = style(Form(request.POST or None, instance=obj))

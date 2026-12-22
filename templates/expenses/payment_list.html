@@ -17,7 +17,7 @@
 {% include "core/_name_chosen.html" %}
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
   <thead><tr><th class="num">S.No</th><th>Name</th><th>Date</th><th>Mode</th><th class="num">Receipt Rs</th><th class="num">Payment Rs</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.mode }}</td>
+  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.mode_label }}</td>
     <td class="num">{% if o.entry_type == "Receipt" %}{{ o.amount|num }}{% endif %}</td><td class="num">{% if o.entry_type == "Payment" %}{{ o.amount|num }}{% endif %}</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'payment_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'payment_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>

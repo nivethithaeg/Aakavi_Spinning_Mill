@@ -74,8 +74,8 @@ window.ERPChart = {
     const W = el.clientWidth || 600, H = el.clientHeight || 220;
     const m = { l: 44, r: 10, t: opts.labels ? 20 : 10, b: 24 };    // labels: the value on top of each bar
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
-    const vals = points.map(p => p[1]);
-    const ticks = this.ticks(Math.max(...vals, 0));
+    const vals = points.map(p => p[1]).filter(v => v != null);      // null: no value (no bar, "no entry" on hover)
+    const ticks = this.ticks(Math.max(...vals, opts.max || 0, 0));    // opts.max: one scale for side-by-side charts
     const max = ticks[ticks.length - 1] || 1;
     const n = points.length;
     const x = i => kind === "bar" ? m.l + (i + 0.5) * iw / n : m.l + (n === 1 ? iw / 2 : i * iw / (n - 1));
@@ -90,10 +90,11 @@ window.ERPChart = {
     if (kind === "bar") {
       const bw = Math.max(2, Math.min(24, iw / n - 2));
       points.forEach((p, i) => {
+        if (p[1] == null) return;
         const h = Math.max(0, y(0) - y(p[1])), r = Math.min(4, h, bw / 2);
         const x0 = x(i) - bw / 2, y0 = y(p[1]);
         s += `<path class="bar" d="M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${y(0)} Z"/>`;
-        if (opts.labels) s += `<text class="cap" x="${x(i)}" y="${y0 - 6}" text-anchor="middle">${Math.round(p[1]).toLocaleString("en-IN")}</text>`;
+        if (opts.labels) s += `<text class="cap" x="${x(i)}" y="${y0 - 6}" text-anchor="middle">${opts.decimals ? p[1].toFixed(opts.decimals) : Math.round(p[1]).toLocaleString("en-IN")}</text>`;
       });
     } else {
       const d = points.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[1])).join(" ");
@@ -114,8 +115,8 @@ window.ERPChart = {
       if (kind !== "bar") { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible"); }
       tip.style.display = "block";
       tip.style.left = (x(i) / W * r.width) + "px";
-      tip.style.top = (y(p[1]) / H * r.height) + "px";
-      tip.textContent = `${p[0]} · ${p[1].toLocaleString("en-IN")} ${opts.unit || ""}`;
+      tip.style.top = (y(p[1] == null ? 0 : p[1]) / H * r.height) + "px";
+      tip.textContent = p[1] == null ? `${p[0]} · no entry` : `${p[0]} · ${p[1].toLocaleString("en-IN")} ${opts.unit || ""}`;
     });
     svg.querySelector(".hit").addEventListener("mouseleave", () => {
       tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden");
@@ -383,4 +384,22 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
     });
   }
   document.querySelectorAll("input[data-suggest]").forEach(init);
+})();
+
+// Cash: ask where, at HO or at the Mill. "Cash at" shows (and must be chosen) only while the mode is Cash
+(function () {
+  document.querySelectorAll("select[name=cash_at]").forEach(function (at) {
+    var mode = at.form && (at.form.elements["mode"] || at.form.elements["payment_mode"]);
+    if (!mode) return;
+    var box = at.parentElement, label = box.querySelector("label");
+    if (label && !label.querySelector(".text-danger")) label.insertAdjacentHTML("beforeend", ' <span class="text-danger">*</span>');
+    function sync() {
+      var isCash = (mode.value || "").toLowerCase() === "cash";
+      box.hidden = !isCash;
+      at.required = isCash;
+      if (!isCash) at.value = "";
+    }
+    mode.addEventListener("change", sync);
+    sync();
+  });
 })();

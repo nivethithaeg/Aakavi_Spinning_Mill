@@ -5,25 +5,59 @@
     {% if can_edit %}<a href="{% url 'quality_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
     {% include "core/_export.html" %}
   </div></div>
-<div class="small text-muted mb-2">Quality · {% if is_yesterday %}Yesterday, {% endif %}{{ day|date:"d-m-Y" }}</div>
+<div class="small text-muted mb-2">Quality · {% if day %}{% if is_yesterday %}Yesterday, {% endif %}{{ day|date:"d-m-Y" }}{% else %}{{ period }}{% endif %}</div>
 <form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+  {% if ranged %}
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{% if date_from %}{{ date_from|date:'Y-m-d' }}{% elif day %}{{ day|date:'Y-m-d' }}{% endif %}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{% if date_to %}{{ date_to|date:'Y-m-d' }}{% elif day %}{{ day|date:'Y-m-d' }}{% endif %}" class="form-control form-control-sm"></div>
+  {% else %}
   <div class="col-auto"><label class="form-label small mb-0" for="f_date">Date</label><input id="f_date" type="date" name="date" value="{{ day|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()"></div>
+  {% endif %}
   <div class="col-auto"><label class="form-label small mb-0" for="f_dept">Department</label><select id="f_dept" name="department" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All</option>{% for d in departments %}<option {% if request.GET.department == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Yesterday</a></div>
+  {% if ranged %}<div class="col-auto"><label class="form-label small mb-0" for="f_days">Last days (average)</label>
+    <div class="input-group input-group-sm flex-nowrap"><input id="f_days" type="number" min="1" max="3660" name="days" value="{{ days|default_if_none:'' }}" class="form-control" style="width:110px;min-width:0" placeholder="e.g. 7" form="daysForm"><button class="btn btn-outline-secondary" form="daysForm">Go</button></div></div>{% endif %}
   {# Alert box: what it shows is still to be decided; until then it shows "No alerts" #}
   <div class="col-auto ms-auto"><div class="quality-alert border border-warning rounded px-3 py-1" style="min-width:220px;background:#fff8e1">
     <div class="small fw-semibold text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> Alert</div>
     <div class="small text-muted">No alerts.</div>
   </div></div>
 </div></form>
+{% if ranged %}<form id="daysForm" method="get" class="d-none">{% if request.GET.department %}<input type="hidden" name="department" value="{{ request.GET.department }}">{% endif %}</form>{% endif %}
+{% if charts %}
+<div class="row g-2 mb-3">
+  {% for c in charts %}
+  <div class="col-12 col-md-6 col-xl-4"><div class="card h-100">
+    <div class="card-header d-flex justify-content-between"><span>Unit {{ c.no }} · Average CV% by department</span><span class="small text-muted">lower is better</span></div>
+    <div class="card-body py-1">{% if c.entries %}<div class="chart" id="cv_{{ forloop.counter }}"></div>{% else %}<div class="text-center text-muted small py-5">No entries.</div>{% endif %}</div>
+  </div></div>
+  {% endfor %}
+</div>
+{% endif %}
 {% for u in units %}
-<div class="card mb-3"><div class="card-header d-flex justify-content-between"><b>Unit {{ u.no }}</b><span class="small text-muted">{{ u.rows|length }} entr{{ u.rows|length|pluralize:"y,ies" }}</span></div>
+<div class="card mb-3"><div class="card-header d-flex justify-content-between"><b>Unit {{ u.no }}</b><span class="small text-muted">{% if days %}Average of the last {{ days }} day{{ days|pluralize }}{% else %}{{ u.rows|length }} entr{{ u.rows|length|pluralize:"y,ies" }}{% endif %}</span></div>
 <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
-  <thead><tr><th class="num">S.No</th><th>Department</th><th class="num">Average Hank</th><th class="num">Average CV%</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
-  {% for o in u.rows %}<tr><td class="num">{{ forloop.counter }}</td><td>{{ o.department }}</td><td class="num">{{ o.average_hank|num }}</td><td class="num">{{ o.average_cv|num:2 }}%</td>
+  <thead><tr><th class="num">S.No</th>{% if days %}<th>Department</th><th class="num">Entries</th>{% else %}{% if not day %}<th>Date</th>{% endif %}<th>Department</th>{% endif %}<th class="num">Average Hank</th><th class="num">Average CV%</th>{% if can_edit and not days %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for o in u.rows %}{% if days %}<tr><td class="num">{{ forloop.counter }}</td><td>{{ o.department }}</td><td class="num">{{ o.entries }}</td><td class="num">{{ o.average_hank|num }}</td><td class="num">{{ o.average_cv|num:2 }}%</td></tr>{% else %}<tr><td class="num">{{ forloop.counter }}</td>{% if not day %}<td class="text-nowrap">{{ o.date|date:"d-m-Y" }}</td>{% endif %}<td>{{ o.department }}</td><td class="num">{{ o.average_hank|num }}</td><td class="num">{{ o.average_cv|num:2 }}%</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'quality_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
-      {% if can_delete %}<form method="post" action="{% url 'quality_delete' o.pk %}" class="d-inline" data-confirm="Delete the {{ o.department }} entry of unit {{ u.no }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="5" class="text-center text-muted py-3">No entries.</td></tr>{% endfor %}
+      {% if can_delete %}<form method="post" action="{% url 'quality_delete' o.pk %}" class="d-inline" data-confirm="Delete the {{ o.department }} entry of unit {{ u.no }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>{% endif %}
+  {% empty %}<tr><td colspan="{% if day or days %}5{% else %}6{% endif %}" class="text-center text-muted py-3">No entries.</td></tr>{% endfor %}
   </tbody></table></div></div>
 {% endfor %}
+{% endblock %}
+{% block scripts %}
+{{ charts|json_script:"cvData" }}
+<script>
+// One y-scale for every unit, so the bars compare across the charts
+(function () {
+  var charts = JSON.parse(document.getElementById("cvData").textContent);
+  var max = Math.max.apply(null, [0].concat.apply([], charts.map(function (c) { return c.points.map(function (p) { return p[1] || 0; }); })));
+  charts.forEach(function (c, i) {
+    var el = document.getElementById("cv_" + (i + 1));
+    if (!el) return;
+    ERPChart.render(el, c.points, {kind: "bar", labels: true, decimals: 2, unit: "%", max: max,
+      label: "Unit " + c.no + " average CV% by department: " + c.points.map(function (p) { return p[0] + " " + (p[1] == null ? "no entry" : p[1] + "%"); }).join(", ")});
+  });
+})();
+</script>
 {% endblock %}

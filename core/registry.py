@@ -108,10 +108,10 @@ def build():
     from expenses.models import Expense, ExpenseCategory
 
     _d(DocType(Expense, "Expense", "Accounts", plural="Daily expenses",
-               fields=["unit", "date", "department", "category", "description", "amount", "payment_mode",
+               fields=["unit", "date", "department", "category", "description", "amount", "payment_mode", "cash_at",
                        "payment_status", "payment_ref", "payee", "bill_no", "bill", "remarks"],
                columns=[("Doc No.", "doc_no"), ("Date", "date"), ("Party name", "payee"), ("Unit", "unit.code"), ("Category", "category"),
-                        ("Description", "description"), ("Mode", "get_payment_mode_display"),
+                        ("Description", "description"), ("Mode", "mode_label"),
                         ("Amount", "amount"), ("Bill", lambda o: bool(o.bill)), ("Approval", "get_status_display"),
                         ("Status", "get_payment_status_display")],
                search=("doc_no", "description", "payee", "bill_no"), related=("category",), group_by=("Party name", "payee"),

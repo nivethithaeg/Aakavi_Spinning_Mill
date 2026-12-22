@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.utils import timezone
 
+from core import cash
 from core.models import Unit
 
 POSITIVE = [MinValueValidator(Decimal("0.01"))]
@@ -47,6 +48,10 @@ class SalesRecord(models.Model):
     sgst = models.DecimalField("SGST", max_digits=16, decimal_places=2, editable=False)
     total_amount = models.DecimalField(max_digits=16, decimal_places=2, editable=False)
     payment_terms_status = models.CharField(max_length=10, choices=[(PAID, PAID), (UNPAID, UNPAID)])
+    BANK_TRANSFER, CASH = "Bank Transfer", "Cash"
+    # how the sale is paid; empty only in sales entered before the field was added
+    mode = models.CharField("Mode", max_length=20, blank=True, choices=[(BANK_TRANSFER, BANK_TRANSFER), (CASH, CASH)])
+    cash_at = cash.cash_at_field()
     # received / paid through the Payment / Receipt page before the bill was marked as paid (see expenses.settlement)
     adjusted_amount = models.DecimalField(max_digits=16, decimal_places=2, default=0, editable=False)
     # stored as the category name, so the table is readable on its own
@@ -58,6 +63,13 @@ class SalesRecord(models.Model):
 
     def __str__(self):
         return f"{self.invoice} - {self.name}"
+
+    def clean(self):
+        cash.check(self, "mode")
+
+    @property
+    def mode_label(self):
+        return cash.label(self.mode, self.cash_at)
 
     def save(self, *args, **kwargs):
         def money(v):

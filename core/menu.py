@@ -22,7 +22,8 @@ def _soon(module, *labels):
 MENU = [
     ("Accounts", [("Daily expenses", "expenses", "expense_list"), ("Outstanding & ageing", "accounts", HEADING),
                   ("Receivable", "accounts", "receivable", 1), ("Payable", "accounts", "payable", 1),
-                  ("Payment / Receipt", "accounts", "payment_list")]),
+                  ("Payment / Receipt", "accounts", "payment_list"),
+                  ("Current balance", "accounts", "current_balance")]),
     ("Inventory", [("Inventory stock", "inventory", "inventory")]),
     ("Transfers", [("Transfers", "transfers", "transfer_list")]),
     ("Production", [("Production entries", "production", "production_list"),

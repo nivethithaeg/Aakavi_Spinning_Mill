@@ -64,13 +64,18 @@ class Command(BaseCommand):
         u1, u2, u3 = units
 
         # users
-        owner = User.objects.create_superuser("owner", "", PWD, first_name="Owner")
+        # The owner is read-only: staff (to open Administration) with view permissions only, not a superuser.
+        from django.contrib.auth.models import Permission
+        owner = User.objects.create_user("owner", "", PWD, first_name="Owner", is_staff=True)
+        owner.user_permissions.set(Permission.objects.filter(content_type__app_label__in=["auth", "core"],
+                                                             codename__startswith="view_"))
         UserProfile.objects.update_or_create(user=owner, defaults={"role": roles.OWNER, "all_units": True, "allow_negative_stock": False})
         for uname, role, ulist, staff in [
-            ("admin", roles.ADMIN, units, True), ("manager1", roles.UNIT_MANAGER, [u1], False),
+            ("admin", roles.ADMIN, units, True), ("manager", roles.UNIT_MANAGER, [u1], False),
             ("manager2", roles.UNIT_MANAGER, [u2], False), ("accounts", roles.ACCOUNTS, units, False),
             ("stores1", roles.STORES, [u1], False), ("stores2", roles.STORES, [u2], False),
             ("prod1", roles.PRODUCTION, [u1], False), ("hr", roles.HR, units, False), ("lab1", roles.QUALITY, [u1], False),
+            ("doubling_supervisor", roles.DOUBLING_SUPERVISOR, [u1], False),
         ]:
             usr = User.objects.create_user(uname, "", PWD, is_staff=staff)
             p, _ = UserProfile.objects.get_or_create(user=usr)
@@ -272,4 +277,4 @@ class Command(BaseCommand):
                                  end=timezone.now() - datetime.timedelta(hours=3), problem="Drafting roller bearing failure",
                                  action_taken="Bearing replaced", spares_cost=D("2400"), labour_cost=D("500"), status="CLOSED", created_by=owner)
 
-        self.stdout.write(self.style.SUCCESS(f"Demo data loaded. Users: owner, admin, manager1, manager2, accounts, stores1, stores2, prod1, hr, lab1 - password {PWD}"))
+        self.stdout.write(self.style.SUCCESS(f"Demo data loaded. Users: owner, admin, manager, manager2, accounts, stores1, stores2, prod1, hr, lab1, doubling_supervisor - password {PWD}"))

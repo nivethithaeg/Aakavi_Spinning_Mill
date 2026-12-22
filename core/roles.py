@@ -15,6 +15,7 @@ STORES = "STORES"
 PRODUCTION = "PRODUCTION"
 HR = "HR"
 QUALITY = "QUALITY"
+DOUBLING_SUPERVISOR = "DOUBLING_SUPERVISOR"
 
 ROLE_CHOICES = [
     (OWNER, "Owner / Director"),
@@ -25,6 +26,7 @@ ROLE_CHOICES = [
     (PRODUCTION, "Production Supervisor"),
     (HR, "HR / Timekeeper"),
     (QUALITY, "Quality / Lab User"),
+    (DOUBLING_SUPERVISOR, "Doubling Supervisor"),
 ]
 
 MODULES = {
@@ -55,16 +57,14 @@ MODULES = {
 LEVELS = {"view": 1, "edit": 2, "approve": 3}
 
 _ALL_APPROVE = {m: "approve" for m in MODULES}
+_ALL_VIEW = {m: "view" for m in MODULES}
 
 ROLE_MATRIX = {
-    OWNER: dict(_ALL_APPROVE),
-    ADMIN: dict(_ALL_APPROVE),  # same access as the owner
+    OWNER: dict(_ALL_VIEW),  # read-only: sees every module, changes nothing
+    ADMIN: dict(_ALL_APPROVE),
     UNIT_MANAGER: {
-        "dashboard": "view", "masters": "view", "expenses": "approve", "inventory": "approve",
-        "transfers": "approve", "production": "approve", "doubling": "approve",
-        "conversion": "approve", "packing": "approve", "hr": "approve", "attendance": "approve",
-        "purchase": "view", "sales": "view", "quality": "approve", "maintenance": "approve",
-        "reports": "view",
+        # Only Production, Quality, Maintenance and Inventory, read-only (plus the dashboard).
+        "dashboard": "view", "inventory": "view", "production": "view", "quality": "view", "maintenance": "view",
     },
     ACCOUNTS: {
         "dashboard": "view", "masters": "view", "expenses": "edit", "purchase": "edit",
@@ -87,16 +87,25 @@ ROLE_MATRIX = {
         "dashboard": "view", "masters": "view", "quality": "edit", "inventory": "view",
         "production": "view", "reports": "view",
     },
+    DOUBLING_SUPERVISOR: {
+        "dashboard": "view", "doubling": "edit", "conversion": "edit", "inventory": "view",
+    },
 }
 
-# Roles that may delete entries and correct posted documents which wrote no ledger rows.
-FULL_CONTROL_ROLES = (OWNER, ADMIN)
+# Role that may delete entries and correct posted documents which wrote no ledger rows.
+FULL_CONTROL_ROLES = (ADMIN,)
 
 # Documents left out of a role's side menu (role -> document keys). Permissions do not change:
 # the pages still open from links, alerts and reports.
 HIDDEN_MENU_DOCS = {
     OWNER: ("invoice", "sales_return"),
     ADMIN: ("invoice", "sales_return"),
+}
+
+# Side menu groups a role sees; roles not listed see every group they have access to.
+MENU_GROUPS = {
+    UNIT_MANAGER: ("Inventory", "Production", "Quality", "Maintenance"),
+    DOUBLING_SUPERVISOR: ("Inventory", "Doubling job-work", "Conversion units"),
 }
 
 

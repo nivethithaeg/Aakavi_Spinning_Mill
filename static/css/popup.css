@@ -1,15 +1,15 @@
 .erp-popup { --tone: #0a8a1d; --tint: #e3f6e6; box-sizing: border-box; width: 400px; max-width: calc(100vw - 2rem); margin: auto; padding: 1.75rem 1.5rem 1.5rem; border: 0; border-radius: 12px; background: #fff; color: #191919; text-align: center; box-shadow: 0 18px 50px rgba(16, 32, 60, .28); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
 .erp-popup.warning { --tone: #8a5a00; --tint: #fff1cf; }
 .erp-popup.error { --tone: #b42318; --tint: #fbe3e3; }
-.erp-popup.info { --tone: #16325c; --tint: #e8eef7; }
+.erp-popup.info { --tone: #0f6a8b; --tint: #e4f5fb; }
 .erp-popup::backdrop { background: rgba(16, 32, 60, .4); }
 .erp-popup-icon { width: 60px; height: 60px; margin: 0 auto 1rem; border-radius: 50%; background: var(--tint); color: var(--tone); font-size: 30px; line-height: 60px; font-weight: 700; }
 .erp-popup .erp-popup-title { margin: 0 0 .4rem; padding: 0; background: none; color: #191919; font-size: 1.2rem; font-weight: 600; text-transform: none; }
 .erp-popup .erp-popup-text { margin: 0 0 .4rem; color: #555; font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .erp-popup .erp-popup-text.strong { margin-top: .6rem; padding: .6rem .75rem; border-radius: 8px; background: var(--tint); color: var(--tone); }
-.erp-popup-ok { margin-top: .9rem; min-width: 110px; padding: .45rem 1.25rem; border: 0; border-radius: 6px; background: #16325c; color: #fff; font-size: .9rem; cursor: pointer; }
+.erp-popup-ok { margin-top: .9rem; min-width: 110px; padding: .45rem 1.25rem; border: 0; border-radius: 6px; background: #0f6a8b; color: #fff; font-size: .9rem; cursor: pointer; }
 .erp-popup-ok:hover { background: #21477f; }
-.erp-popup-ok:focus-visible { outline: 3px solid #9dbce8; outline-offset: 2px; }
+.erp-popup-ok:focus-visible { outline: 3px solid #8fd6ec; outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .erp-popup[open] { animation: erp-popup-in .18s ease-out; }
   @keyframes erp-popup-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
@@ -20,9 +20,9 @@
 .erp-popup-actions .erp-popup-ok.danger:hover { background: #8f1c13; }
 .erp-popup-cancel { margin-top: .9rem; min-width: 110px; padding: .45rem 1.25rem; border: 1px solid #c5cdd8; border-radius: 6px; background: #fff; color: #191919; font-size: .9rem; cursor: pointer; }
 .erp-popup-cancel:hover { background: #f1f4f8; }
-.erp-popup-cancel:focus-visible { outline: 3px solid #9dbce8; outline-offset: 2px; }
+.erp-popup-cancel:focus-visible { outline: 3px solid #8fd6ec; outline-offset: 2px; }
 .erp-popup-form { margin: 0; text-align: left; }
 .erp-popup-label { display: block; margin: .6rem 0 .2rem; font-size: .85rem; font-weight: 600; color: #333; }
 .erp-popup-input { box-sizing: border-box; width: 100%; padding: .45rem .6rem; border: 1px solid #c5cdd8; border-radius: 6px; font: inherit; font-size: .9rem; resize: vertical; }
-.erp-popup-input:focus { outline: 3px solid #9dbce8; outline-offset: 0; border-color: #16325c; }
+.erp-popup-input:focus { outline: 3px solid #8fd6ec; outline-offset: 0; border-color: #0f6a8b; }
 .erp-popup-error { min-height: 1em; margin: .4rem 0 0; color: #b42318; font-size: .85rem; }

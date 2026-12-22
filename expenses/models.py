@@ -5,6 +5,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from core import cash
 from core.models import Config, Department, TxnDocument, attachment_path
 
 
@@ -46,6 +47,7 @@ class Expense(TxnDocument):
     PAY_STATUS_CHOICES = [("PAID", "Paid"), ("UNPAID", "Unpaid"), ("CHEQUE", "Cheque")]
 
     payment_mode = models.CharField(max_length=10, choices=MODE_CHOICES, default="CASH")
+    cash_at = cash.cash_at_field()
     payment_status = models.CharField(max_length=10, choices=PAY_STATUS_CHOICES, default="PAID",
                                       help_text="Paid, not yet paid, or paid by cheque that is yet to clear")
     paid_on = models.DateField(null=True, blank=True, editable=False)
@@ -62,6 +64,11 @@ class Expense(TxnDocument):
     def clean(self):
         if self.amount is not None and self.amount <= 0:
             raise ValidationError({"amount": "Amount must be positive."})
+        cash.check(self, "payment_mode")
+
+    @property
+    def mode_label(self):
+        return cash.label(self.get_payment_mode_display(), self.cash_at)
 
     def approval_value(self):
         return self.amount
@@ -97,6 +104,7 @@ class PaymentReceipt(models.Model):
     name = models.CharField(max_length=150)
     date = models.DateField(default=timezone.localdate, db_index=True)
     mode = models.CharField(max_length=20, choices=[(BANK, BANK), (CASH, CASH)])
+    cash_at = cash.cash_at_field()
     entry_type = models.CharField("Receipt / Payment", db_column="receipt_or_payment", max_length=10,
                                   choices=[(RECEIPT, RECEIPT), (PAYMENT, PAYMENT)])
     amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
@@ -107,3 +115,47 @@ class PaymentReceipt(models.Model):
 
     def __str__(self):
         return f"{self.entry_type} Rs {self.amount:,.2f} - {self.name}"
+
+    def clean(self):
+        cash.check(self, "mode")
+
+    @property
+    def mode_label(self):
+        return cash.label(self.mode, self.cash_at)
+
+
+class CurrentBalance(models.Model):
+    """The bank and cash balance. The administrator enters it once; after that it is read-only for everyone."""
+
+    bank_transfer = models.DecimalField("Bank Transfer", max_digits=16, decimal_places=2)
+    cash = models.DecimalField("Cash", max_digits=16, decimal_places=2)
+    entered_by = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL, related_name="+")
+    entered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "Current Balance"
+
+    def __str__(self):
+        return f"Bank Rs {self.bank_transfer:,.2f}, Cash Rs {self.cash:,.2f}"
+
+
+class CashTransfer(models.Model):
+    """Cash moved between HO and the Mill, entered on the Current balance page. The total cash stays the same."""
+
+    date = models.DateField(default=timezone.localdate, db_index=True)
+    from_place = models.CharField("From", max_length=4, choices=cash.CHOICES)
+    to_place = models.CharField("To", max_length=4, choices=cash.CHOICES)
+    amount = models.DecimalField("Cash Rs", max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    entered_by = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL, related_name="+")
+    entered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "Cash Transfer"
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"Cash Rs {self.amount:,.2f} from {self.from_place} to {self.to_place}"
+
+    def clean(self):
+        if self.from_place and self.from_place == self.to_place:
+            raise ValidationError({"to_place": "From and To must be different."})
