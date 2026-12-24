@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>Change login</h1><a href="{% url 'login_list' %}" class="btn btn-sm btn-link no-print">‹ Back to Logins</a></div>
+<form method="post" class="card login-change" style="max-width:560px" novalidate>{% csrf_token %}
+  <div class="card-header lc-head"><span class="avatar">{{ target.username|first|upper }}</span>
+    <div><b>{{ target.get_full_name|default:target.username }}</b><div class="small text-muted">{{ role }}{% if target.pk == request.user.pk %} · your own login{% endif %}</div></div></div>
+  <div class="card-body">
+    {{ form.non_field_errors }}
+    <div class="mb-3 lc-field">
+      <label class="form-label small mb-1" for="{{ form.username.id_for_label }}">{{ form.username.label }} <span class="text-danger">*</span></label>
+      <div class="input-group"><span class="input-group-text"><i class="bi bi-person"></i></span>{{ form.username }}</div>
+      <div class="form-text">{{ form.username.help_text }}</div>{{ form.username.errors }}
+    </div>
+    <div class="mb-2 lc-field">
+      <label class="form-label small mb-1" for="{{ form.password1.id_for_label }}">{{ form.password1.label }}</label>
+      <div class="input-group"><span class="input-group-text"><i class="bi bi-key"></i></span>{{ form.password1 }}
+        <button type="button" class="btn btn-outline-secondary lc-eye" data-eye="{{ form.password1.id_for_label }}" aria-label="Show password"><i class="bi bi-eye"></i></button></div>
+      <div class="lc-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="small lc-meter-label" id="meterLabel" aria-live="polite"></div>
+      {{ form.password1.errors }}
+    </div>
+    <div class="mb-2 lc-field">
+      <label class="form-label small mb-1" for="{{ form.password2.id_for_label }}">{{ form.password2.label }}</label>
+      <div class="input-group"><span class="input-group-text"><i class="bi bi-key-fill"></i></span>{{ form.password2 }}
+        <span class="input-group-text lc-match" id="matchMark" aria-hidden="true"><i class="bi bi-check-lg"></i></span></div>
+      {{ form.password2.errors }}
+    </div>
+    <div class="form-text">{{ form.password1.help_text }}</div>
+  </div>
+  <div class="card-footer d-flex gap-2 justify-content-end"><a href="{% url 'login_list' %}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var p1 = document.getElementById("{{ form.password1.id_for_label }}"), p2 = document.getElementById("{{ form.password2.id_for_label }}");
+  var bars = document.querySelectorAll(".lc-meter i"), label = document.getElementById("meterLabel"), mark = document.getElementById("matchMark");
+  document.querySelectorAll("[data-eye]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var show = p1.type === "password";
+      p1.type = p2.type = show ? "text" : "password";
+      b.querySelector("i").className = show ? "bi bi-eye-slash" : "bi bi-eye";
+      b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    });
+  });
+  function score(v) {
+    if (!v) return 0;
+    var s = (v.length >= 8) + (v.length >= 12) + (/[a-z]/.test(v) && /[A-Z]/.test(v)) + /\d/.test(v) + /[^A-Za-z0-9]/.test(v);
+    return Math.max(1, Math.min(4, s));
+  }
+  function update() {
+    var n = score(p1.value), names = ["", "Weak", "Fair", "Good", "Strong"];
+    document.querySelector(".lc-meter").dataset.level = n;
+    bars.forEach(function (b, i) { b.classList.toggle("on", i < n); });
+    label.textContent = n ? names[n] : "";
+    var both = p1.value && p2.value;
+    mark.classList.toggle("ok", !!both && p1.value === p2.value);
+    mark.classList.toggle("bad", !!both && p1.value !== p2.value);
+    mark.querySelector("i").className = both && p1.value !== p2.value ? "bi bi-x-lg" : "bi bi-check-lg";
+  }
+  p1.addEventListener("input", update); p2.addEventListener("input", update); update();
+})();
+</script>{% endblock %}

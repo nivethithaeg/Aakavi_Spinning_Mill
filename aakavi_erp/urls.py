@@ -6,7 +6,7 @@ from django.views.generic import RedirectView
 from django.views.static import serve
 
 from conversion import views as conversion
-from core import alerts, views as cv
+from core import alerts, logins, views as cv
 from core.activity import activity_log
 from core.dashboard import dashboard
 from core.inventory import inventory, inventory_transfers
@@ -111,6 +111,8 @@ urlpatterns = [
     *[path(f"masters/{key}/", master_history, {"key": key}, name=f"master_{key}") for key in MASTERS],
 
     path("activity-log/", activity_log, name="activity_log"),
+    path("logins/", logins.login_list, name="login_list"),
+    path("logins/<int:pk>/", logins.login_change, name="login_change"),
     path("names/add/", name_add, name="name_add"),
     path("alerts/", alerts.alerts_page, name="alerts"),
     path("alerts/menu/", alerts.alerts_menu, name="alerts_menu"),

@@ -1,58 +1,199 @@
 {% extends "base.html" %}{% load erp %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Group dashboard <span class="text-muted fw-normal fs-6">{% if span %}{{ start|num }} to {% elif chosen %}as on {% endif %}{{ today|num }} · all units</span>{% if chosen %} <a href="?" class="btn btn-sm btn-link no-print">Back to today</a>{% endif %}</h1>
-  {% include "core/_export.html" %}</div>
-
-<div class="row g-2 mb-3">
-  <div class="col-12 col-md-4"><div class="tile hero">
-    <a class="hero-link"{% if production_url %} href="{{ production_url }}"{% endif %}>
-    <div class="label">Total production (kg)</div><div class="value">{{ production.total|default:0|num:0 }}</div>
-    <div class="sub">{% if production.upto %}Entered up to {{ production.upto|num }}{% else %}No entries yet{% endif %}</div></a>
-    <div class="day-units">
-      <form method="get" class="day-pick no-print" id="dayPick">
-        <span class="label">{% if first != day %}Production (kg){% elif day == yesterday %}Yesterday's production (kg){% elif day == real_today %}Today's production (kg){% else %}Production on (kg){% endif %}</span>
-        <span class="d-flex align-items-center gap-1 flex-wrap">
-          <label class="small text-muted" for="fromInput">From</label>
-          <input type="date" class="form-control form-control-sm" id="fromInput" name="date_from" value="{{ first|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="From date: the whole dashboard shows these dates">
-          <label class="small text-muted" for="toInput">To</label>
-          <input type="date" class="form-control form-control-sm" id="toInput" name="date_to" value="{{ day|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="To date: stock is as on this date">
-        </span>
-      </form>
-      <div class="label print-only">Production {{ period }} (kg)</div>
-      <a class="hero-link"{% if production_url %} href="{{ production_url }}?date_from={{ first|date:'Y-m-d' }}&amp;date_to={{ day|date:'Y-m-d' }}"{% endif %}>
-      {% for label, kgs in production.units %}<div class="day-unit"><span>{{ label }}</span>{% if kgs is None %}<span class="sub">Not entered</span>{% else %}<b>{{ kgs|num }}</b>{% endif %}</div>{% endfor %}
-      <div class="day-unit day-total"><b>Total</b><b>{{ production.day|num }}</b></div></a>
-    </div></div></div>
-  <div class="col-12 col-md-8"><a class="card h-100 card-link-box"{% if production_url %} href="{{ production_url }}?date_from={{ trend_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"{% endif %}><div class="card-header">Daily yarn production, {% if span %}{{ start|date:"d-m-Y" }} to {{ today|date:"d-m-Y" }}{% else %}30 days to {{ today|date:"d-m-Y" }}{% endif %} (kg)</div>
-    <div class="card-body py-1"><div class="chart" id="trend"></div></div></a></div>
+{# ---------------------------------------------------------------- heading, periods, From / To, downloads #}
+<div class="page-head dash-head">
+  <div>
+    <h1>Mill at a glance</h1>
+    <div class="page-sub">Group dashboard · {% if span %}{{ start|num }} to {% elif chosen %}as on {% endif %}{{ today|num }} · all units{% if chosen %} · <a href="?" class="no-print">Back to today</a>{% endif %}</div>
+  </div>
+  <div class="dash-controls no-print">
+    <nav class="dash-seg" aria-label="Quick period">
+      {% for label, f, t, on in presets %}<a href="?date_from={{ f|date:'Y-m-d' }}&amp;date_to={{ t|date:'Y-m-d' }}"{% if on %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    <form method="get" class="dash-range" id="dayPick">
+      <label for="fromInput">From</label>
+      <input type="date" class="form-control form-control-sm" id="fromInput" name="date_from" value="{{ first|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="From date: the whole dashboard shows these dates">
+      <label for="toInput">To</label>
+      <input type="date" class="form-control form-control-sm" id="toInput" name="date_to" value="{{ day|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="To date: stock is as on this date">
+    </form>
+    {% include "core/_export.html" %}
+  </div>
 </div>
 
-<div class="row g-2 mb-3">
-  {% for label, url, value, bags in stock %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile"{% if url %} href="{{ url }}?as_of={{ today|date:'Y-m-d' }}"{% endif %}><div class="label">Closing {{ label }}</div><div class="value">{% if value is None %}—{% else %}{{ value|num:0 }}{% endif %}</div>{% if bags is not None and value is not None %}<div class="bags">{{ bags|num:0 }} bags</div>{% endif %}<div class="sub">{% if value is None %}Source not set yet{% else %}All units{% endif %}</div></a></div>
-  {% endfor %}
+{# ---------------------------------------------------------------- alerts #}
+{% if top_alerts %}
+<div class="dash-alerts no-print">
+  {% for sev, area, msg, url in top_alerts %}<a class="dash-alert sev-{{ sev }}" href="{{ url }}" title="{{ area }}: {{ msg }}"><span class="dot"></span><span class="txt"><b>{{ area }}</b> · {{ msg }}</span></a>{% endfor %}
+  {% if alert_count > top_alerts|length %}<a class="dash-alert more" href="{% url 'alerts' %}">+{{ alert_count|add:"-4" }} more alert{{ alert_count|add:"-4"|pluralize }} →</a>{% endif %}
 </div>
-<div class="row g-2 mb-3">
-  {% for label, url, kgs in party_stock %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url url %}?pending=yes&amp;date_to={{ today|date:'Y-m-d' }}"><div class="label">With {{ label }} parties (kg)</div><div class="value">{{ kgs|num:0 }}</div><div class="sub">Pending kgs</div></a></div>
-  {% endfor %}
+{% endif %}
+
+{# ---------------------------------------------------------------- KPI row #}
+<section class="dash-kpis" aria-label="Key figures">
+  <a class="tile kpi"{% if production_url %} href="{{ production_url }}?date_from={{ first|date:'Y-m-d' }}&amp;date_to={{ day|date:'Y-m-d' }}"{% endif %} style="--accent:var(--c-blue)">
+    <div class="label">Yarn production</div>
+    <div class="value">{{ production.day|num:0 }}<small>kg</small></div>
+    {% include "reports/_delta.html" with pct=changes.production vs=prev_label %}
+    <div class="sub">{% if first != day %}{{ first|num }} to {{ day|num }}{% elif day == yesterday %}Yesterday{% elif day == real_today %}Today{% else %}On {{ day|num }}{% endif %} · month {{ production.month|num:0 }} kg</div>
+  </a>
   {% if sales %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'sales_list' %}?date_from={% if span %}{{ start|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}&amp;date_to={{ today|date:'Y-m-d' }}"><div class="label">Sales {{ on }} (Rs)</div><div class="value">{{ sales.today|default:0|num:0 }}</div><div class="sub">{{ sales.count }} invoice{{ sales.count|pluralize }} · {{ sales.kgs|default:0|num:0 }} kg</div></a></div>
-  {% endif %}{% if expenses %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'expense_list' %}?date_from={% if span %}{{ start|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}&amp;date_to={{ today|date:'Y-m-d' }}&amp;status=POSTED"><div class="label">Expenses {{ on }} (Rs)</div><div class="value">{{ expenses.today|default:0|num:0 }}</div><div class="sub">Month to date {{ expenses.month|default:0|num:0 }}</div></a></div>
-  {% endif %}{% if sales %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'sales_list' %}?date_from={{ mstart|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"><div class="label">Revenue {% if chosen %}month to {{ today|date:"d-m-Y" }}{% else %}this month{% endif %} (Rs)</div><div class="value">{{ sales.month|default:0|num:0 }}</div><div class="sub">{{ on|capfirst }} {{ sales.today|default:0|num:0 }} · FY {{ sales.year|default:0|num:0 }}</div></a></div>
-  {% endif %}{% if receivable %}
-  <div class="col-6 col-md-4 col-xl"><a class="tile" href="{% url 'receivable' %}?as_of={{ today|date:'Y-m-d' }}"><div class="label">Outstanding receivables (Rs)</div><div class="value">{{ receivable.total|num:0 }}</div><div class="sub">{{ receivable.parties }} part{{ receivable.parties|pluralize:"y,ies" }} · {{ receivable.bills }} bill{{ receivable.bills|pluralize }}</div></a></div>
+  <a class="tile kpi" href="{% url 'sales_list' %}?date_from={% if span %}{{ start|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}&amp;date_to={{ today|date:'Y-m-d' }}" style="--accent:var(--c-indigo)">
+    <div class="label">Sales {{ on }}</div>
+    <div class="value"><small class="cur">Rs</small>{{ sales.today|default:0|num:0 }}</div>
+    {% include "reports/_delta.html" with pct=changes.sales vs=prev_label_sales %}
+    <div class="sub">{{ sales.count }} invoice{{ sales.count|pluralize }} · {{ sales.kgs|default:0|num:0 }} kg</div>
+  </a>
+  <a class="tile kpi" href="{% url 'sales_list' %}?date_from={{ mstart|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}" style="--accent:var(--c-cyan)">
+    <div class="label">Revenue {% if chosen %}month to {{ today|date:"d-m-Y" }}{% else %}this month{% endif %}</div>
+    <div class="value"><small class="cur">Rs</small>{{ sales.month|default:0|num:0 }}</div>
+    <div class="delta flat">FY {{ sales.year|default:0|num:0 }}</div>
+    <div class="sub">Financial year from 1 April</div>
+  </a>
   {% endif %}
+  {% if purchase_total is not None %}
+  <a class="tile kpi" href="{% url 'purchase_list' %}?date_from={{ chart_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}" style="--accent:var(--c-amber)">
+    <div class="label">Purchase {% if span %}{{ start|date:"d-m" }} to {{ today|date:"d-m" }}{% else %}this month{% endif %}</div>
+    <div class="value"><small class="cur">Rs</small>{{ purchase_total|num:0 }}</div>
+    <div class="delta flat">All units</div>
+    <div class="sub">Purchase entries, payment value</div>
+  </a>
+  {% endif %}
+  {% if expenses %}
+  <a class="tile kpi" href="{% url 'expense_list' %}?date_from={% if span %}{{ start|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}&amp;date_to={{ today|date:'Y-m-d' }}&amp;status=POSTED" style="--accent:var(--c-pink)">
+    <div class="label">Expenses {{ on }}</div>
+    <div class="value"><small class="cur">Rs</small>{{ expenses.today|default:0|num:0 }}</div>
+    {% include "reports/_delta.html" with pct=changes.expenses vs=prev_label_sales cost=True %}
+    <div class="sub">Month to date {{ expenses.month|default:0|num:0 }}</div>
+  </a>
+  {% endif %}
+  {% if receivable %}
+  <a class="tile kpi" href="{% url 'receivable' %}?as_of={{ today|date:'Y-m-d' }}" style="--accent:var(--c-green)">
+    <div class="label">Outstanding receivables</div>
+    <div class="value"><small class="cur">Rs</small>{{ receivable.total|num:0 }}</div>
+    <div class="delta flat">{{ receivable.bills }} open bill{{ receivable.bills|pluralize }}</div>
+    <div class="sub">{{ receivable.parties }} part{{ receivable.parties|pluralize:"y,ies" }} · as on {{ today|num }}</div>
+  </a>
+  {% endif %}
+</section>
+
+{# ---------------------------------------------------------------- production #}
+<div class="row g-3 mb-3">
+  <div class="col-12 col-xl-8">
+    <section class="card h-100">
+      <div class="dash-card-head">
+        <div><h2>Daily yarn production</h2><div class="card-sub">{% if span %}{{ start|date:"d-m-Y" }} to {{ today|date:"d-m-Y" }}{% else %}30 days to {{ today|date:"d-m-Y" }}{% endif %} · Autoconer kg, all units</div></div>
+        <div class="dash-figs">
+          <div><span>Month to date</span><b>{{ production.month|num:0 }} kg</b></div>
+          <div><span>Spinning month</span><b>{{ production.spun|num:0 }} kg</b></div>
+          {% if production_url %}<a class="card-link-box dash-more" href="{{ production_url }}?date_from={{ trend_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}">Entries →</a>{% endif %}
+        </div>
+      </div>
+      <div class="card-body pt-0 pb-2"><div class="chart dash-trend" id="trend"></div></div>
+    </section>
+  </div>
+  <div class="col-12 col-xl-4">
+    <section class="card h-100 dash-units">
+      <div class="dash-card-head">
+        <div><h2>Production by unit</h2><div class="card-sub">{% if first != day %}{{ first|num }} to {{ day|num }}{% elif day == yesterday %}Yesterday, {{ day|num }}{% elif day == real_today %}Today{% else %}On {{ day|num }}{% endif %} · kg</div></div>
+      </div>
+      <a class="hero-link card-body pt-0"{% if production_url %} href="{{ production_url }}?date_from={{ first|date:'Y-m-d' }}&amp;date_to={{ day|date:'Y-m-d' }}"{% endif %}>
+        {% for label, kgs in production.units %}
+        <div class="dash-unit" style="--accent:var(--c-{% cycle 'blue' 'green' 'pink' 'orange' 'violet' 'cyan' %})">
+          <div class="day-unit"><span><span class="dot"></span>{{ label }}</span>{% if kgs is None %}<span class="sub">Not entered</span>{% else %}<b>{{ kgs|num }}</b>{% endif %}</div>
+          <div class="bar-track"><i style="width:{% if kgs and production.day %}{% widthratio kgs production.day 100 %}{% else %}0{% endif %}%"></i></div>
+        </div>
+        {% endfor %}
+        <div class="day-unit day-total"><b>Total</b><b>{{ production.day|num }}</b></div>
+      </a>
+      <div class="card-footer dash-foot">
+        <span>All-time production</span><b>{{ production.total|default:0|num:0 }} kg</b>
+        <span class="w-100">{% if production.upto %}Entered up to {{ production.upto|num }}{% else %}No entries yet{% endif %}</span>
+      </div>
+    </section>
+  </div>
 </div>
-<div class="row g-2 mb-3">
-  {% for c in unit_charts %}
-  <div class="col-12 col-md-6 col-xl-4"><a class="card h-100 card-link-box"{% if c.url %} href="{{ c.url }}?date_from={{ chart_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}"{% endif %}><div class="card-header">{{ c.title }} by unit, {% if span %}{{ start|date:"d-m-Y" }} to {{ today|date:"d-m-Y" }}{% elif chosen %}month to {{ today|date:"d-m-Y" }}{% else %}this month{% endif %} ({{ c.unit }})</div>
-    <div class="card-body py-1"><div class="chart" id="unit_{{ c.key }}"></div></div></a></div>
-  {% endfor %}
+
+{# ---------------------------------------------------------------- stock #}
+{% if stock_groups or party_stock %}
+<section class="card mb-3">
+  <div class="dash-card-head">
+    <div><h2>Stock</h2><div class="card-sub">Closing balances as on {{ today|num }}, all units · stock follows the To date only</div></div>
+  </div>
+  <div class="dash-stock">
+    {% for title, color, items in stock_groups %}
+    <div class="dash-stock-col" style="--accent:var(--c-{{ color }})">
+      <h3><span class="dot"></span>{{ title }}</h3>
+      {% for label, url, value, bags in items %}
+      {% if value is None %}<div class="tile-row"><span class="grow">{{ label }}</span><span class="na" title="Source not set yet">Not set up</span></div>
+      {% else %}<a class="tile-row"{% if url %} href="{{ url }}?as_of={{ today|date:'Y-m-d' }}"{% endif %}><span class="grow">{{ label }}</span><b>{{ value|num:0 }}</b>{% if bags is not None %}<span class="bags">{{ bags|num:0 }} bags</span>{% endif %}</a>{% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% if party_stock %}
+    <div class="dash-stock-col" style="--accent:var(--c-violet)">
+      <h3><span class="dot"></span>With job-work parties (kg)</h3>
+      {% for label, url, kgs in party_stock %}
+      <a class="tile-row" href="{% url url %}?pending=yes&amp;date_to={{ today|date:'Y-m-d' }}"><span class="grow">{{ label|capfirst }} parties</span><b>{{ kgs|num:0 }}</b><span class="bags">pending</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{# ---------------------------------------------------------------- unit-wise #}
+<div class="row g-3 mb-3">
+  <div class="col-12 col-xl-7">
+    <section class="card h-100">
+      <div class="dash-card-head">
+        <div><h2>Unit-wise</h2><div class="card-sub" id="unitSub">{% if span %}{{ start|date:"d-m-Y" }} to {{ today|date:"d-m-Y" }}{% elif chosen %}Month to {{ today|date:"d-m-Y" }}{% else %}This month{% endif %}</div></div>
+        <div class="dash-chips no-print" role="group" aria-label="Chart">
+          {% for c in unit_charts %}<button type="button" class="chip" data-chart="{{ forloop.counter0 }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ c.title }}</button>{% endfor %}
+        </div>
+      </div>
+      <div class="card-body pt-0 pb-2"><div class="chart" id="unitChart"></div></div>
+      {% for c in unit_charts %}{% if c.url %}<a class="card-link-box dash-more dash-chart-link no-print" href="{{ c.url }}?date_from={{ chart_start|date:'Y-m-d' }}&amp;date_to={{ today|date:'Y-m-d' }}" data-chart-link="{{ forloop.counter0 }}"{% if not forloop.first %} hidden{% endif %}>{{ c.title }} entries →</a>{% endif %}{% endfor %}
+    </section>
+  </div>
+  <div class="col-12 col-xl-5">
+    <section class="card h-100">
+      <div class="dash-card-head"><div><h2>Units compared</h2><div class="card-sub">Same dates as the chart · bar = share of the best unit</div></div></div>
+      <div class="table-responsive">
+        <table class="table dash-unit-table">
+          <thead><tr><th>Unit</th>{% for key, title, unit in unit_cols %}<th class="text-end">{{ title }} <span class="u">{{ unit }}</span></th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for label, cells in unit_rows %}
+            <tr><td><b>{{ label }}</b></td>{% for value, pct in cells %}<td class="text-end"><span class="v">{{ value|num:0 }}</span><span class="bar-track sm"><i style="width:{{ pct }}%"></i></span></td>{% endfor %}</tr>
+            {% endfor %}
+            <tr class="total"><td>Total</td>{% for t in unit_totals %}<td class="text-end">{{ t|num:0 }}</td>{% endfor %}</tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </div>
+
+{# ---------------------------------------------------------------- latest entries #}
+{% if activity %}
+<section class="card mb-3">
+  <div class="dash-card-head">
+    <div><h2>Latest entries</h2><div class="card-sub">Added, edited and deleted across the ERP</div></div>
+    <a class="card-link-box dash-more" href="{% url 'activity_log' %}">Activity log →</a>
+  </div>
+  <div class="card-body pt-0">
+    <div class="dash-rows">
+      {% for e in activity %}
+      <div class="dash-row" style="--accent:var(--c-{% if e.action.1 == 'danger' %}pink{% elif e.action.1 == 'warning' %}amber{% else %}blue{% endif %})">
+        <span class="badge text-bg-{{ e.action.1 }}">{{ e.action.0 }}</span>
+        <div class="grow">{{ e.what }} · {{ e.entry }}<div class="s">by {{ e.who }}</div></div>
+        <div class="amt s">{{ e.when|date:"d-m-Y H:i" }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 {{ trend|json_script:"trendData" }}
@@ -66,10 +207,30 @@
     if (f.value && t.value) document.getElementById("dayPick").submit();
   });
 });
-ERPChart.render(document.getElementById("trend"), JSON.parse(document.getElementById("trendData").textContent), {label: "Daily yarn production", unit: "kg"});
-JSON.parse(document.getElementById("unitData").textContent).forEach(function (c) {
-  ERPChart.render(document.getElementById("unit_" + c.key), c.points, {kind: "bar", labels: true, unit: c.unit,
-    label: c.title + " by unit: " + c.points.map(p => p[0] + " " + p[1].toLocaleString("en-IN") + " " + c.unit).join(", ")});
-});
+(function () {
+  var trend = JSON.parse(document.getElementById("trendData").textContent);
+  var charts = JSON.parse(document.getElementById("unitData").textContent), shown = 0;
+  function drawTrend(fresh) {
+    var el = document.getElementById("trend");
+    if (fresh) el.dataset.drawn = "";      // draw in again
+    ERPChart.render(el, trend, {label: "Daily yarn production", unit: "kg"});
+  }
+  function drawUnits(fresh) {
+    var c = charts[shown], el = document.getElementById("unitChart"); if (!c) return;
+    if (fresh) el.dataset.drawn = "";
+    ERPChart.render(el, c.points, {kind: "bar", labels: true, unit: c.unit,
+      label: c.title + " by unit: " + c.points.map(function (p) { return p[0] + " " + p[1].toLocaleString("en-IN") + " " + c.unit; }).join(", ")});
+  }
+  document.querySelectorAll("[data-chart]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      shown = +b.dataset.chart;
+      document.querySelectorAll("[data-chart]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      document.querySelectorAll("[data-chart-link]").forEach(function (a) { a.hidden = +a.dataset.chartLink !== shown; });
+      drawUnits(true);
+    });
+  });
+  drawTrend(true); drawUnits(true);
+  var wait; window.addEventListener("resize", function () { clearTimeout(wait); wait = setTimeout(function () { drawTrend(); drawUnits(); }, 150); });
+})();
 </script>
 {% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">Every user's username and role{% if can_edit %} · change another login's username or password{% else %} · read-only{% endif %}</div></div></div>
+<div class="card"><div class="table-responsive"><table class="table table-sm table-hover align-middle list-table login-table">
+  <thead><tr><th class="num">S.No</th><th>User</th><th>Username</th><th>Role</th><th>Units</th><th>Last log in</th><th>Status</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in users %}<tr{% if not r.user.is_active %} class="is-off"{% endif %}>
+    <td class="num">{{ forloop.counter }}</td>
+    <td><span class="who"><span class="avatar" style="--c:var(--c-{% cycle 'blue' 'green' 'pink' 'orange' 'violet' 'cyan' 'amber' 'indigo' %})">{{ r.user.username|first|upper }}</span>{{ r.name|default:r.user.username }}{% if r.user.pk == request.user.pk %} <span class="you">You</span>{% endif %}</span></td>
+    <td class="mono-ish">{{ r.user.username }}</td>
+    <td>{{ r.role }}</td>
+    <td class="small text-muted">{{ r.units }}</td>
+    <td class="text-nowrap small">{% if r.user.last_login %}{{ r.user.last_login|date:"d-m-Y h:i A" }}{% else %}<span class="text-muted">Never</span>{% endif %}</td>
+    <td>{% if r.user.is_active %}<span class="sev pay-paid">Active</span>{% else %}<span class="sev pay-unpaid">Disabled</span>{% endif %}</td>
+    {% if can_edit %}<td class="no-print text-end">{% if not r.user.is_superuser or request.user.is_superuser %}<a class="btn btn-sm btn-outline-primary" href="{% url 'login_change' r.user.pk %}"><i class="bi bi-key"></i> Change</a>{% endif %}</td>{% endif %}
+  </tr>{% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No users.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="card-footer small text-muted"><i class="bi bi-shield-lock"></i> Passwords are never shown. A change is written to the Activity log without the password.</div>
+</div>
+{% endblock %}

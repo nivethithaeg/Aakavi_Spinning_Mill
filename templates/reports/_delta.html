@@ -1,0 +1,5 @@
+{# Change against the period before on a dashboard tile. pct: percent or None; cost: a rise is bad (expenses) #}
+{% if pct is None %}<div class="delta flat">— <span>no figure for the {{ vs|cut:"vs " }}</span></div>
+{% elif pct > 0 %}<div class="delta {% if cost %}bad{% else %}good{% endif %}">▲ {{ pct }}% <span>{{ vs }}</span></div>
+{% elif pct < 0 %}<div class="delta {% if cost %}good{% else %}bad{% endif %}">▼ {{ pct|stringformat:"s"|cut:"-" }}% <span>{{ vs }}</span></div>
+{% else %}<div class="delta flat">No change <span>{{ vs }}</span></div>{% endif %}

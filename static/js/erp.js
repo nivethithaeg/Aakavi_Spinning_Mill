@@ -121,8 +121,88 @@ window.ERPChart = {
     svg.querySelector(".hit").addEventListener("mouseleave", () => {
       tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden");
     });
+    if (!el.dataset.drawn) { el.dataset.drawn = "1"; ERPMotion.draw(el); }     // draws in once; a redraw on resize does not
   }
 };
+
+// Motion on every page: blocks rise in turn, tile figures count up, table rows fade in, charts draw in.
+// Nothing moves when the system is set to reduce motion, and printing shows the finished page.
+window.ERPMotion = {
+  still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  // run play() when el is on screen: now if it is, else once it is scrolled into view (hidden until then)
+  whenSeen(el, play) {
+    const r = el.getBoundingClientRect();
+    if (!("IntersectionObserver" in window) || (r.top < innerHeight && r.bottom > 0)) return play();
+    el.classList.add("motion-wait");
+    const io = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return;
+      io.disconnect(); el.classList.remove("motion-wait"); play();
+    }, {threshold: .15});
+    io.observe(el);
+  },
+  draw(el) {
+    if (this.still) return;
+    this.whenSeen(el, () => {
+      const line = el.querySelector(".line");
+      if (line) el.style.setProperty("--len", Math.ceil(line.getTotalLength()));
+      el.querySelectorAll(".bar").forEach((b, i) => b.style.setProperty("--i", Math.min(i, 30)));
+      el.querySelectorAll(".cap").forEach((c, i) => c.style.setProperty("--i", Math.min(i, 30)));
+      el.classList.remove("drawing"); void el.offsetWidth; el.classList.add("drawing");
+      clearTimeout(el._drawn); el._drawn = setTimeout(() => el.classList.remove("drawing"), 2600);
+    });
+  },
+  countUp(el) {
+    const node = Array.prototype.find.call(el.childNodes, n => n.nodeType === 3 && /\d/.test(n.nodeValue));
+    if (!node) return;
+    const text = node.nodeValue.trim();
+    if (!/^-?[\d,]+(\.\d+)?$/.test(text)) return;          // only plain figures, not dates or words
+    const target = parseFloat(text.replace(/,/g, ""));
+    if (!target) return;
+    const places = (text.split(".")[1] || "").length, ms = 1100, lead = node.nodeValue.match(/^\s*/)[0];
+    let t0 = null;
+    const frame = t => {
+      t0 = t0 || t;
+      const k = Math.min(1, (t - t0) / ms), eased = 1 - Math.pow(1 - k, 3);
+      node.nodeValue = k < 1 ? lead + (target * eased).toLocaleString("en-US", {minimumFractionDigits: places, maximumFractionDigits: places}) : lead + text;
+      if (k < 1) requestAnimationFrame(frame);
+    };
+    node.nodeValue = lead + "0";
+    requestAnimationFrame(frame);
+  },
+  run() {
+    if (this.still) return;
+    const main = document.querySelector(".erp-main");
+    if (!main) return;
+    const blocks = [];
+    Array.prototype.forEach.call(main.children, el => {
+      if (el.matches("script, style, template, input[type=hidden]")) return;
+      // a row of tiles or cards: each column rises on its own
+      if (el.matches(".row, .dash-kpis, .dash-alerts")) {
+        Array.prototype.forEach.call(el.children, col => blocks.push(col.matches(".tile, .card, .dash-alert") ? col : (col.querySelector(":scope > .tile, :scope > .card") || col)));
+      } else blocks.push(el);
+    });
+    main.querySelectorAll(".table tbody").forEach(body => {
+      Array.prototype.slice.call(body.rows, 0, 25).forEach((tr, n) => { tr.classList.add("motion-row"); tr.style.setProperty("--r", n); });
+    });
+    main.querySelectorAll(".dash-rows").forEach(list => Array.prototype.forEach.call(list.children, (row, n) => row.style.setProperty("--r", Math.min(n, 12))));
+    // blocks on screen rise in turn now; the rest wait until they are scrolled to, then rise in turn
+    const counted = new WeakSet();
+    const show = (list) => list.forEach((el, n) => {
+      el.classList.remove("motion-wait"); el.style.setProperty("--i", Math.min(n, 14)); el.classList.add("motion-in");
+      el.querySelectorAll(".tile .value, .dash-units .day-total b:last-child, .table tr.total td.num, .count-up").forEach(v => { if (!counted.has(v)) { counted.add(v); this.countUp(v); } });
+      if (el.matches(".tile")) el.querySelectorAll(".value").forEach(v => { if (!counted.has(v)) { counted.add(v); this.countUp(v); } });
+    });
+    if (!("IntersectionObserver" in window)) return show(blocks);
+    blocks.forEach(el => el.classList.add("motion-wait"));
+    const io = new IntersectionObserver(es => {
+      const seen = es.filter(e => e.isIntersecting).map(e => e.target);
+      seen.forEach(el => io.unobserve(el));
+      show(seen);
+    }, {threshold: .08, rootMargin: "0px 0px -30px 0px"});
+    blocks.forEach(el => io.observe(el));
+  }
+};
+ERPMotion.run();
 
 // Notification bell: load alerts in the background so pages stay fast.
 (function () {
@@ -403,3 +483,103 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
     sync();
   });
 })();
+
+// More motion: loading bar when leaving the page, ripple on click, form fields in turn, a shake on fields with an
+// error, and a soft colour change when switching light / dark. All of it is skipped when the system asks for less motion.
+(function () {
+  if (ERPMotion.still) return;
+  var main = document.querySelector(".erp-main");
+
+  // loading bar at the top while the next page loads (not for downloads, new tabs or in-page links)
+  var bar = document.createElement("div");
+  bar.id = "erpProgress"; bar.setAttribute("aria-hidden", "true");
+  document.body.appendChild(bar);
+  function going() { bar.classList.remove("done"); bar.classList.add("go"); if (main) main.classList.add("leaving"); }
+  function reset() { bar.classList.remove("go"); if (main) main.classList.remove("leaving"); }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var href = a.getAttribute("href");
+    if (!href || href.charAt(0) === "#" || a.target === "_blank" || a.hasAttribute("download") || /export=|^(mailto|tel|javascript):/.test(href)) return;
+    if (a.origin !== location.origin || a.closest("[data-bs-toggle]")) return;
+    going();
+  });
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    setTimeout(function () {       // after the confirm / reason pop-ups have had their say
+      if (e.defaultPrevented || form.target === "_blank" || new FormData(form).has("export")) return;
+      going();
+    }, 0);
+  });
+  window.addEventListener("pageshow", reset);       // back button: the page comes back from the cache
+  // table rows that open a record on click
+  document.addEventListener("click", function (e) {
+    var tr = e.target.closest("tr[onclick]");
+    if (tr && !e.target.closest("a, button, input, label, form")) going();
+  });
+
+  // ripple where the button was pressed
+  document.addEventListener("pointerdown", function (e) {
+    var b = e.target.closest(".btn, .chip, .dash-seg a, .erp-sidebar .nav-link, .erp-sidebar .menu-group, .dropdown-item");
+    if (!b || b.disabled) return;
+    var r = b.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2;
+    var dot = document.createElement("span");
+    dot.className = "ripple";
+    dot.style.width = dot.style.height = size + "px";
+    dot.style.left = (e.clientX - r.left - size / 2) + "px";
+    dot.style.top = (e.clientY - r.top - size / 2) + "px";
+    b.appendChild(dot);
+    setTimeout(function () { dot.remove(); }, 650);
+  });
+
+  if (main) {
+    // entry forms: fields appear one after another
+    main.querySelectorAll("form").forEach(function (form) {
+      var n = 0;
+      form.querySelectorAll(".form-control, .form-select, .form-check").forEach(function (f) {
+        var col = f.closest("[class*='col']");
+        if (col && !col.classList.contains("motion-field") && n < 30) { col.classList.add("motion-field"); col.style.setProperty("--f", n++); }
+      });
+    });
+    // fields with an error shake once
+    main.querySelectorAll(".errorlist").forEach(function (list) {
+      var box = list.parentElement && list.parentElement.querySelector(".form-control, .form-select");
+      if (box) { box.classList.add("motion-shake", "is-invalid"); }
+    });
+  }
+
+  // light / dark: colours change softly, the icon turns
+  var toggle = document.getElementById("themeToggle");
+  if (toggle) toggle.addEventListener("click", function () {
+    var root = document.documentElement;
+    root.classList.add("theme-fade"); toggle.classList.remove("spin"); void toggle.offsetWidth; toggle.classList.add("spin");
+    clearTimeout(toggle._t); toggle._t = setTimeout(function () { root.classList.remove("theme-fade"); }, 450);
+  }, true);
+})();
+
+// Report tables (Payables, Receivables ...): Due Days as ageing dots, and a party's rows light up together on hover.
+document.querySelectorAll(".report-table").forEach(function (table) {
+  var heads = Array.prototype.map.call(table.querySelectorAll("thead tr:first-child th"), function (th) { return th.textContent.trim().toLowerCase(); });
+  var due = heads.findIndex(function (h) { return /^due (days|date)$|ageing/.test(h); });
+  var group = 0;
+  Array.prototype.forEach.call(table.tBodies[0] ? table.tBodies[0].rows : [], function (tr) {
+    if (tr.classList.contains("total") || tr.classList.contains("section")) return;
+    if (!tr.classList.contains("group-more")) group += 1;
+    tr.dataset.g = group;
+    var cell = due >= 0 && tr.cells[due];
+    var days = cell && parseInt(cell.textContent, 10);
+    if (cell && !isNaN(days) && !cell.querySelector(".age")) {
+      var tone = days > 60 ? "late" : days > 30 ? "due" : "ok";
+      cell.innerHTML = '<span class="age age-' + tone + '">' + cell.innerHTML + "</span>";
+    }
+  });
+  table.addEventListener("mouseover", function (e) {
+    var tr = e.target.closest("tr[data-g]");
+    var g = tr ? tr.dataset.g : null;
+    if (table._g === g) return;
+    table._g = g;
+    table.querySelectorAll("tr.g-hover").forEach(function (r) { r.classList.remove("g-hover"); });
+    if (g) table.querySelectorAll('tr[data-g="' + g + '"]').forEach(function (r) { r.classList.add("g-hover"); });
+  });
+  table.addEventListener("mouseleave", function () { table._g = null; table.querySelectorAll("tr.g-hover").forEach(function (r) { r.classList.remove("g-hover"); }); });
+});

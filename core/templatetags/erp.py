@@ -97,3 +97,27 @@ def drop_hidden(field):
     gone = [h for h in hidden if h not in keep]
     field.field.queryset = qs.exclude(**{f"{key}__in": gone})
     return ""
+
+
+GROUP_ICONS = {"Accounts": "bi-wallet2", "Inventory": "bi-box-seam", "Transfers": "bi-arrow-left-right",
+               "Production": "bi-gear-wide-connected", "Doubling job-work": "bi-intersect", "Conversion units": "bi-arrow-repeat",
+               "Purchase": "bi-cart3", "Sales": "bi-receipt", "Quality": "bi-shield-check", "Maintenance": "bi-tools",
+               "HR & Attendance": "bi-people", "Masters": "bi-database", "Administration": "bi-sliders"}
+
+
+GROUP_COLORS = {"Accounts": "green", "Inventory": "orange", "Transfers": "cyan", "Production": "blue",
+                "Doubling job-work": "violet", "Conversion units": "pink", "Purchase": "amber", "Sales": "indigo",
+                "Quality": "teal", "Maintenance": "coral", "HR & Attendance": "pink", "Masters": "violet",
+                "Administration": "slate"}
+
+
+@register.filter
+def group_color(group):
+    """Sidebar colour for a menu group (display only)."""
+    return "var(--c-%s)" % GROUP_COLORS.get(group, "blue")
+
+
+@register.filter
+def group_icon(group):
+    """Sidebar icon for a menu group (display only)."""
+    return GROUP_ICONS.get(group, "bi-folder2")

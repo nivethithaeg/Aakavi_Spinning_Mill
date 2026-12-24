@@ -10,9 +10,9 @@
   <div class="col-auto"><label class="form-label small mb-0" for="f_q">Search</label><input id="f_q" type="search" name="q" value="{{ request.GET.q }}" placeholder="Name, invoice, reason…" class="form-control form-control-sm"></div>
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle log-table">
   <thead><tr><th>Date &amp; time</th><th>User</th><th>Action</th><th>Page / record</th><th>Changes</th><th>Reason / note</th></tr></thead><tbody>
-  {% for r in page %}<tr>
+  {% for r in page %}<tr data-tone="{{ r.colour }}">
     <td class="text-nowrap">{{ r.time|date:"d-m-Y" }} <span class="text-muted">{{ r.time|date:"h:i A" }}</span></td>
     <td class="text-nowrap">{{ r.user }}{% if r.role %}<div class="small text-muted">{{ r.role }}</div>{% endif %}</td>
     <td><span class="badge text-bg-{{ r.colour }}">{{ r.action }}</span></td>
@@ -21,6 +21,6 @@
     <td class="small">{{ r.note }}</td></tr>
   {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No activity in this period.</td></tr>{% endfor %}
   </tbody></table></div>
-  <div class="card-footer d-flex justify-content-between small no-print"><span>{{ page.paginator.count }} entries{% if page.paginator.num_pages > 1 %} · Page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>
+  <div class="card-footer d-flex justify-content-between small no-print"><span>{{ page.paginator.count }} entries{% if page.paginator.num_pages > 1 %} · Page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span><span class="log-pager">{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>
 </div>
 {% endblock %}

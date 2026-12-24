@@ -19,8 +19,8 @@
 </div>{% endif %}
 {% if chart_json %}<div class="card mb-2"><div class="card-header">{{ data.chart.label }}</div><div class="card-body py-1"><div class="chart" id="rchart"></div></div></div>{% endif %}
 {% if data.tables %}{% for t in data.tables %}
-<div class="card mb-3"><div class="card-header d-flex justify-content-between fw-semibold"><span>{{ t.title }}</span><span>{% if t.total is not None %}Rs {{ t.total|num:2 }} {% endif %}<span class="small text-muted fw-normal">{{ t.sub }}</span></span></div>
-  <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+<div class="card mb-3 report-section" style="--accent:var(--c-{% cycle 'orange' 'amber' 'violet' 'pink' 'cyan' 'green' 'indigo' %})"><div class="card-header d-flex justify-content-between fw-semibold"><span><span class="sec-dot"></span>{{ t.title }}</span><span>{% if t.total is not None %}Rs <span class="count-up">{{ t.total|num:2 }}</span> {% endif %}<span class="small text-muted fw-normal">{{ t.sub }}</span></span></div>
+  <div class="table-responsive"><table class="table table-sm table-hover mb-0 list-table report-table">
     <thead><tr>{% for c, number in t.columns %}<th{% if number %} class="num"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
     <tbody>{% for cls, cells in t.rows %}<tr class="{{ cls }}">{% for v, url in cells %}<td class="{% if v|isnum %}num{% endif %}">{% if url %}<a href="{{ url }}">{{ v|num }}</a>{% else %}{{ v|num }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
     {% if t.totals %}<tr class="total">{% for v in t.totals %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endif %}</tbody>
@@ -28,7 +28,7 @@
 {% if not data.rows %}<div class="card card-body text-center text-muted">No data for the selected filters.</div>{% endif %}
 {% else %}
 <div class="card"><div class="table-responsive table-scroll">
-  <table class="table table-sm table-hover">
+  <table class="table table-sm table-hover list-table report-table">
     <thead><tr>{% for c, span, rows in head_top %}<th{% if span > 1 %} colspan="{{ span }}" class="text-center"{% endif %}{% if rows > 1 %} rowspan="{{ rows }}"{% endif %}>{{ c }}</th>{% endfor %}</tr>
       {% if head_sub %}<tr>{% for c in head_sub %}<th>{{ c }}</th>{% endfor %}</tr>{% endif %}</thead>
     <tbody>

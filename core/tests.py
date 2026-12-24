@@ -1038,12 +1038,12 @@ class AccountsTests(SalesRecordTests):
             self.client.post(new, entry)
             self.assertEqual(rows(), ([("", D("700"), D("700")), (D("1000"), "", D("1000"))], D("1700")))
             self.client.post(new, dict(entry, mode="Cash", cash_at="HO", amount="900"))
-            self.assertEqual(rows(), ([(D("800"), "", D("1000"))], D("800")))
+            self.assertEqual(rows(), ([(D("800"), "", D("800"))], D("800")))
             exp = Expense.objects.get()
             self.client.post(f"/d/expense/{exp.pk}/do/paid/")
             exp.refresh_from_db()
             self.assertEqual((exp.payment_status, exp.adjusted_amount), ("PAID", D("1200")))
-            self.assertEqual(rows(), ([(D("800"), "", D("1000"))], D("800")))
+            self.assertEqual(rows(), ([(D("800"), "", D("800"))], D("800")))
             self.assertEqual(add(" kPN ").json()["name"], "KPN")                # already in the list
             self.assertEqual(PartyName.objects.count(), 0)
             self.assertEqual(add("New Party").json()["name"], "New Party")
@@ -1074,7 +1074,7 @@ class AccountsTests(SalesRecordTests):
             data = self.client.get("/accounts-report/payable/?as_of=2026-12-20").context["data"]
             self.assertEqual((data["rows"][0][1], data["rows"][0][11], data["rows"][0][3]), ("Ravi", D("300"), "4 days"))
             last = PaymentReceipt.objects.get(amount=350)
-            self.assertEqual(data["cell_links"][0][10], f"/payment-receipt/{last.pk}/edit/")
+            self.assertEqual(data["cell_links"][0][11], f"/payment-receipt/{last.pk}/edit/")
             self.assertIn("/accounts-report/payable/party/?name=", data["cell_links"][0][1])       # the name opens its statement
             self.client.post(new, dict(entry, entry_type="Payment", amount="100"))          # paid back in part
             self.assertEqual((due("receivable", 7), due("payable", 11)), ([], [D("200")]))
@@ -1169,6 +1169,63 @@ class ActivityLogTests(TestCase):
         self.assertEqual(rows[3]["item"], "User name typed: accounts")
         self.assertEqual(self.client.get("/activity-log/?action=CREATE&q=Activity+test").context["page"].paginator.count, 1)
         self.assertEqual(self.client.get("/activity-log/?export=csv").status_code, 200)
+
+
+class LoginsPageTests(TestCase):
+    """Administration > Logins: the administrator changes another login's username and password; the owner only looks."""
+    client_class = ReasonClient
+
+    def setUp(self):
+        self.users = {}
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("accounts", roles.ACCOUNTS)):
+            self.users[name] = User.objects.create_user(name, "", "Old-pass-123")
+            UserProfile.objects.create(user=self.users[name], role=role)
+
+    def test_who_opens_it(self):
+        acc = self.users["accounts"].pk
+        for name, view, edit in (("admin", 200, 200), ("owner", 200, 403), ("accounts", 403, 403)):
+            self.client.force_login(self.users[name])
+            self.assertEqual(self.client.get("/logins/").status_code, view, name)
+            self.assertEqual(self.client.get(f"/logins/{acc}/").status_code, edit, name)
+            menu = dict(self.client.get("/").context["menu"]) if view == 200 else {}
+            self.assertEqual("Logins" in [label for label, *_ in menu.get("Administration", [])], view == 200, name)
+        self.assertNotContains(self.client.get("/"), "/logins/")     # accounts: no menu entry
+        self.client.force_login(self.users["owner"])
+        self.assertNotContains(self.client.get("/logins/"), f"/logins/{acc}/")     # read-only: no Change buttons
+        self.assertEqual(self.client.post(f"/logins/{acc}/", {"username": "x"}).status_code, 403)
+        self.assertEqual(User.objects.get(pk=acc).username, "accounts")
+
+    def test_admin_changes_username_and_password(self):
+        from core.models import AuditLog
+        target = self.users["accounts"]
+        self.client.force_login(self.users["admin"])
+        url = f"/logins/{target.pk}/"
+        for data, field in (({"username": "owner"}, "username"),                        # taken
+                            ({"username": "bad name!"}, "username"),
+                            ({"username": "acc", "password1": "New-pass-456", "password2": "Other-789"}, "password2"),
+                            ({"username": "acc", "password1": "short", "password2": "short"}, "password1")):
+            page = self.client.post(url, data)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(field, page.context["form"].errors, data)
+        self.assertRedirects(self.client.post(url, {"username": "acc2", "password1": "New-pass-456", "password2": "New-pass-456"}), "/logins/")
+        target.refresh_from_db()
+        self.assertEqual(target.username, "acc2")
+        self.assertTrue(target.check_password("New-pass-456"))
+        logs = AuditLog.objects.filter(model="auth.User", object_id=str(target.pk))
+        self.assertTrue(any(log.changes.get("username") == ["accounts", "acc2"] for log in logs))
+        self.assertTrue(any(log.changes.get("password") == ["", "changed"] for log in logs))
+        self.assertFalse(any("New-pass-456" in str(log.changes) + log.note for log in logs))     # never the password
+        # username only: the password stays
+        self.client.post(url, {"username": "acc3", "password1": "", "password2": ""})
+        target.refresh_from_db()
+        self.assertEqual(target.username, "acc3")
+        self.assertTrue(target.check_password("New-pass-456"))
+        c = Client()
+        self.assertTrue(c.login(username="acc3", password="New-pass-456"))
+        # the administrator's own password: still signed in afterwards
+        me = self.users["admin"]
+        self.client.post(f"/logins/{me.pk}/", {"username": "admin", "password1": "Mine-pass-789", "password2": "Mine-pass-789"})
+        self.assertEqual(self.client.get("/logins/").status_code, 200)
 
 
 class GroupedListTests(TestCase):

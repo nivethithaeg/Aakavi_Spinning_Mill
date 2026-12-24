@@ -46,7 +46,7 @@ MENU = [
                  ("Packaging material", "conversion", "master_packaging-material"),
                  ("Fibre", "purchase", "master_fibre"), ("Doubling", "doubling", "master_doubling"),
                  ("Conversion unit", "conversion", "master_conversion-unit")]),
-    ("Administration", [("Business settings", "admin", "admin:core_config_changelist"),
+    ("Administration", [("Logins", "admin", "login_list"), ("Business settings", "admin", "admin:core_config_changelist"),
                         ("Approval rules", "admin", "admin:core_approvalrule_changelist"),
                         ("Users & permissions", "admin", "admin:auth_user_changelist"),
                         ("Data import", "masters", None)]),

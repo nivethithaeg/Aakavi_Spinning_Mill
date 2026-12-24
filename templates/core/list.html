@@ -33,7 +33,7 @@
 {% include "core/_name_chosen.html" %}
 <div class="card">
   <div class="table-responsive table-scroll">
-    <table class="table table-sm table-hover align-middle">
+    <table class="table table-sm table-hover align-middle list-table">
       <thead><tr>{% if group_label %}<th class="num">S.No</th><th>{{ group_label }}</th>{% endif %}{% for c in columns %}<th>{{ c }}</th>{% endfor %}{% if row_actions %}<th class="no-print">Actions</th>{% endif %}</tr></thead>
       <tbody>
       {% for obj, vals, edit_ok, delete_ok in rows %}

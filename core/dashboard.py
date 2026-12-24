@@ -1,4 +1,4 @@
-"""Group dashboard. Yarn production is the Autoconer Kgs of the Production entries. Same layout as the earlier version; cards whose page is not built yet show a dash."""
+"""Group dashboard. Yarn production is the Autoconer Kgs of the Production entries. KPI tiles, production trend and unit split, stock in groups, unit-wise chart and table, alerts and latest entries; cards whose page is not built yet show a dash."""
 import datetime
 from decimal import Decimal
 
@@ -148,4 +148,76 @@ def dashboard(request):
                            "bills": sum(len(p.open_bills) for p in owing)}
     if request.GET.get("export"):
         return export(request.GET["export"], "Dashboard", ["Item", "Figure"], figures(d), f"{start:%d-%m-%Y} to {today:%d-%m-%Y}" if span else f"As on {today:%d-%m-%Y}")
+    layout(d, user, ids)
     return render(request, "reports/dashboard.html", d)
+
+
+def change(now, before):
+    """Percent change against the period before, or None when there is nothing to compare with."""
+    now, before = now or ZERO, before or ZERO
+    if not before:
+        return None
+    return round(float((now - before) / before * 100), 1)
+
+
+def layout(d, user, ids):
+    """Display-only extras for the dashboard page: quick periods, comparisons with the period before, stock in groups,
+    a unit-wise table, the top alerts and the latest entries. None of it goes into the downloads."""
+    from .activity import ACTIONS, _model_info
+    from .alerts import alerts_for
+    from .models import AuditLog
+
+    real_today, first, day, start, today = d["real_today"], d["first"], d["day"], d["start"] or d["today"], d["today"]
+    yesterday, week = real_today - datetime.timedelta(days=1), real_today - datetime.timedelta(days=real_today.weekday())
+    d["presets"] = [(label, f, t, bool(d["chosen"]) and (first, day) == (f, t)) for label, f, t in (
+        ("Yesterday", yesterday, yesterday), ("Today", real_today, real_today),
+        ("This week", week, real_today), ("This month", real_today.replace(day=1), real_today))]
+
+    # the same number of days just before, for the ▲ / ▼ on the KPI tiles
+    def before(a, b):
+        length = (b - a).days + 1
+        return a - datetime.timedelta(days=length), a - datetime.timedelta(days=1)
+
+    pa, pb = before(first, day)
+    made_before = ProductionEntry.objects.filter(unit__pk__in=ids, date__gte=pa, date__lte=pb).aggregate(s=Sum("autoconer_kgs"))["s"]
+    d["changes"] = {}
+    d["changes"]["production"] = change(d["production"]["day"], made_before)
+    sa, sb = before(start, today)
+    if "sales" in d:
+        d["changes"]["sales"] = change(d["sales"]["today"], SalesRecord.objects.filter(date__gte=sa, date__lte=sb).aggregate(s=Sum("total_amount"))["s"])
+    if "expenses" in d:
+        d["changes"]["expenses"] = change(d["expenses"]["today"], Expense.objects.filter(
+            unit_id__in=ids, status=DocStatus.POSTED, date__gte=sa, date__lte=sb).aggregate(s=Sum("amount"))["s"])
+    d["prev_label"] = "vs day before" if first == day else f"vs previous {(day - first).days + 1} days"
+    d["prev_label_sales"] = "vs day before" if start == today else f"vs previous {(today - start).days + 1} days"
+
+    # stock as three lists instead of nine tiles
+    if "stock" in d:
+        rows = {label: (label, url, value, bags) for label, url, value, bags in d["stock"]}
+        name = lambda label: label.replace(" (kg)", "").replace(" stock", "").capitalize()
+        d["stock_groups"] = [(title, color, [(name(label),) + rows[label][1:] for label in labels]) for title, color, labels in (
+            ("Raw material & yarn", "orange", ("bale stock", "single yarn", "double yarn")),
+            ("Packing material", "amber", ("cone stock", "cone cover stock", "sack stock")),
+            ("Wastage (kg)", "pink", ("production wastage (kg)", "doubling wastage (kg)", "conversion wastage (kg)")))]
+
+    # one row per unit with production, purchase and sales side by side
+    charts = {c["key"]: c for c in d["unit_charts"]}
+    labels = []
+    for c in d["unit_charts"]:
+        labels += [p[0] for p in c["points"] if p[0] not in labels]
+    values = {key: dict(map(tuple, c["points"])) for key, c in charts.items()}
+    tops = {key: max(v.values(), default=0) or 1 for key, v in values.items()}
+    d["unit_cols"] = [(key, charts[key]["title"], charts[key]["unit"]) for key in charts]
+    d["unit_rows"] = [(label, [(values[key].get(label, 0), round(values[key].get(label, 0) / tops[key] * 100)) for key in charts])
+                      for label in labels]
+    d["unit_totals"] = [sum(values[key].values()) for key in charts]
+    d["purchase_total"] = sum(values["purchase"].values()) if "purchase" in values else None
+
+    every = alerts_for(user)
+    order = {"critical": 0, "serious": 1}
+    d["alert_count"], d["top_alerts"] = len(every), sorted(every, key=lambda a: order.get(a[0], 2))[:4]
+
+    if has_perm(user, "audit"):
+        latest = AuditLog.objects.filter(action__in=("CREATE", "UPDATE", "DELETE")).select_related("user")[:6]
+        d["activity"] = [{"when": timezone.localtime(e.timestamp), "who": e.user.get_username() if e.user else "System",
+                          "what": _model_info(e.model)[0], "entry": e.object_repr, "action": ACTIONS[e.action]} for e in latest]

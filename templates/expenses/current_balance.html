@@ -2,7 +2,7 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1>{% include "core/_export.html" %}</div>
 <form method="post"{% if can_enter %} data-confirm="The current balance can be entered only once and cannot be changed after saving. Save?"{% endif %}>{% csrf_token %}
-  <div class="card mb-3" style="max-width:560px"><div class="card-body">
+  <div class="card mb-3 bal-entry" style="max-width:560px"><div class="card-body">
     {{ form.non_field_errors }}
     {% for field in form %}
     <div class="row g-2 align-items-center mb-2">
@@ -11,7 +11,7 @@
     </div>
     {% endfor %}
     {% if saved %}
-    <div class="small text-muted mt-2"><i class="bi bi-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
+    <div class="small text-muted mt-2"><i class="bi bi-lock bal-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
     {% elif not can_enter %}
     <div class="small text-muted mt-2">Not entered yet. Only the administrator can enter the current balance.</div>
     {% else %}
@@ -23,9 +23,9 @@
 {% if data %}
 <div class="card mb-3" style="max-width:720px">
   <div class="card-header d-flex justify-content-between"><b>Current balance</b><span class="small text-muted">As on {{ today|date:"d-m-Y" }}</span></div>
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th></th><th class="num">Bank Transfer Rs</th><th class="num">Cash Rs</th></tr></thead><tbody>
-    {% for label, sign, vals in data.rows %}<tr><td>{% if sign %}<span class="text-muted me-1">{{ sign }}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0 bal-table">
+    <thead><tr><th></th><th class="num"><i class="bi bi-bank me-1"></i>Bank Transfer Rs</th><th class="num"><i class="bi bi-cash-stack me-1"></i>Cash Rs</th></tr></thead><tbody>
+    {% for label, sign, vals in data.rows %}<tr class="{% if sign == "+" %}sign-plus{% elif sign == "-" %}sign-minus{% else %}sign-base{% endif %}"><td>{% if sign %}<span class="sign">{% if sign == "-" %}−{% else %}+{% endif %}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
     <tr class="total fw-bold"><td>= Current balance</td>{% for v in data.total %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
   </tbody></table></div>
   <div class="card-footer small text-muted">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank Transfer.{% if data.sales_without_mode %}
@@ -43,7 +43,7 @@
         <div class="col"><div class="border rounded p-2 h-100" style="background:var(--brand-tint)">
           <label class="form-label small fw-semibold mb-1" for="{{ transfer_form.from_place.id_for_label }}">From <span class="text-danger">*</span></label>
           {{ transfer_form.from_place }}{{ transfer_form.from_place.errors }}</div></div>
-        <div class="col-auto d-flex align-items-center text-muted"><i class="bi bi-arrow-right fs-4" aria-hidden="true"></i></div>
+        <div class="col-auto d-flex align-items-center text-muted"><i class="bi bi-arrow-right fs-4 move-arrow" aria-hidden="true"></i></div>
         <div class="col"><div class="border rounded p-2 h-100" style="background:var(--brand-tint)">
           <label class="form-label small fw-semibold mb-1" for="{{ transfer_form.to_place.id_for_label }}">To <span class="text-danger">*</span></label>
           {{ transfer_form.to_place }}{{ transfer_form.to_place.errors }}</div></div>
@@ -57,9 +57,9 @@
     </div>
   </form>
   {% endif %}
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 transfer-table">
     <thead><tr><th class="num">S.No</th><th>Date</th><th>From</th><th>To</th><th class="num">Cash Rs</th><th>Entered by</th>{% if can_delete_transfer %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
-    {% for t in transfers %}<tr><td class="num">{{ forloop.counter }}</td><td class="text-nowrap">{{ t.date|date:"d-m-Y" }}</td><td>{{ t.from_place }}</td><td>{{ t.to_place }}</td><td class="num">{{ t.amount|num:2 }}</td><td class="small text-muted">{{ t.entered_by.get_username|default:"" }}</td>
+    {% for t in transfers %}<tr><td class="num">{{ forloop.counter }}</td><td class="text-nowrap">{{ t.date|date:"d-m-Y" }}</td><td>{{ t.from_place }}</td><td><span class="route"><i class="bi bi-arrow-right" aria-hidden="true"></i>{{ t.to_place }}</span></td><td class="num">{{ t.amount|num:2 }}</td><td class="small text-muted">{{ t.entered_by.get_username|default:"" }}</td>
       {% if can_delete_transfer %}<td class="no-print"><form method="post" action="{% url 'cash_transfer_delete' t.pk %}" class="d-inline" data-confirm="Delete {{ t }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form></td>{% endif %}</tr>
     {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">No transfers yet.</td></tr>{% endfor %}
   </tbody></table></div>

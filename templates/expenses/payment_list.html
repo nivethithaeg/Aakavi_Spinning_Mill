@@ -15,10 +15,16 @@
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
 {% include "core/_name_chosen.html" %}
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
+{% if page.object_list %}{% with r=totals.receipt|default:0 p=totals.payment|default:0 %}
+<div class="card card-body py-2 mb-2 flow-card" aria-label="Received and paid">
+  <div class="flow-legend"><span class="flow-in"><i class="bi bi-arrow-down-left"></i> Received <b>Rs <span class="count-up">{{ r|num }}</span></b></span>
+    <span class="flow-out"><i class="bi bi-arrow-up-right"></i> Paid <b>Rs <span class="count-up">{{ p|num }}</span></b></span></div>
+  <div class="flow-bar"><i class="in{% if r %} has{% endif %}" style="--w:{% if r or p %}{% widthratio r r|add:p 100 %}{% else %}0{% endif %}%"></i><i class="out{% if p %} has{% endif %}" style="--w:{% if r or p %}{% widthratio p r|add:p 100 %}{% else %}0{% endif %}%"></i></div>
+</div>{% endwith %}{% endif %}
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle list-table pay-table">
   <thead><tr><th class="num">S.No</th><th>Name</th><th>Date</th><th>Mode</th><th class="num">Receipt Rs</th><th class="num">Payment Rs</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.mode_label }}</td>
-    <td class="num">{% if o.entry_type == "Receipt" %}{{ o.amount|num }}{% endif %}</td><td class="num">{% if o.entry_type == "Payment" %}{{ o.amount|num }}{% endif %}</td>
+  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %} {% if o.entry_type == "Receipt" %}is-in{% else %}is-out{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td><span class="mode"><i class="bi {% if o.mode == "Cash" %}bi-cash-stack{% else %}bi-bank{% endif %}"></i>{{ o.mode_label }}</span></td>
+    <td class="num">{% if o.entry_type == "Receipt" %}<span class="dir in" title="Received"><i class="bi bi-arrow-down-left"></i></span>{{ o.amount|num }}{% endif %}</td><td class="num">{% if o.entry_type == "Payment" %}<span class="dir out" title="Paid"><i class="bi bi-arrow-up-right"></i></span>{{ o.amount|num }}{% endif %}</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'payment_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'payment_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
