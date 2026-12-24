@@ -11,6 +11,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 
 from . import roles
+from .exports import export
 from .models import AuditLog, UserProfile, has_perm
 from .views import need
 
@@ -68,6 +69,10 @@ def login_list(request):
         users.append({"user": u, "name": u.get_full_name(), "role": profile.get_role_display() if profile else "",
                       "units": "" if not profile else "All units" if profile.all_units or profile.role in (roles.OWNER, roles.ADMIN)
                       else ", ".join(un.code for un in profile.units.all())})
+    if request.GET.get("export"):      # no passwords: only who has which login
+        return export(request.GET["export"], "Logins", ["User", "Username", "Role", "Units", "Last log in", "Status"],
+                      [[r["name"] or r["user"].username, r["user"].username, r["role"], r["units"], r["user"].last_login or "Never",
+                        "Active" if r["user"].is_active else "Disabled"] for r in users])
     return render(request, "core/logins.html", {"title": "Logins", "users": users,
                                                 "can_edit": has_perm(request.user, "admin", "edit")})
 

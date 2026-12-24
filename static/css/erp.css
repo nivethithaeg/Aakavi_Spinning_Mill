@@ -206,7 +206,7 @@ form.filters + .card { border-top: 0; }
 .table td[colspan].text-muted { padding: 2.5rem 1rem; }
 /* buttons inside rows: small and quiet until hovered */
 .table .btn-sm, .table .btn-sm.py-0 { --bs-btn-padding-y: .2rem; --bs-btn-padding-x: .55rem; --bs-btn-font-size: .78rem; padding: .2rem .55rem !important; font-weight: 600; }
-.table td.no-print .btn { min-width: 32px; height: 30px; padding: 0 .55rem !important; display: inline-grid; place-items: center; }
+.table td.no-print .btn { min-width: 32px; height: 30px; padding: 0 .55rem !important; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 /* status: cone tip + word, never colour alone */
 .sev, .table .badge { display: inline-flex; align-items: center; gap: 8px; padding: 0; background: none !important; border-radius: 0;
   color: var(--ink) !important; font-size: .84rem; font-weight: 600; white-space: nowrap; }
