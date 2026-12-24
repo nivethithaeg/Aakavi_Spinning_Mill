@@ -1,0 +1,125 @@
+/* Motion for the Django admin pages (Users & permissions, Business settings, Approval rules ...).
+   Uses the admin's own colour variables, so light and dark themes both work.
+   Nothing moves for people who ask for reduced motion, and print shows everything still. */
+
+@keyframes am-rise   { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes am-fade   { from { opacity: 0; } to { opacity: 1; } }
+@keyframes am-drop   { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+@keyframes am-left   { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes am-right  { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes am-pop    { 0% { opacity: 0; transform: scale(.4); } 70% { opacity: 1; transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes am-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes am-sheen  { 0% { opacity: 1; transform: translateX(-120%) skewX(-20deg); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(400%) skewX(-20deg); } }
+@keyframes am-load   { 0% { width: 0; } 60% { width: 70%; } 100% { width: 92%; } }
+@keyframes am-ripple { from { opacity: .35; transform: scale(0); } to { opacity: 0; transform: scale(2.6); } }
+@keyframes am-shake  { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes am-glow   { 0%, 100% { box-shadow: 0 0 0 0 rgba(65, 118, 144, 0); } 50% { box-shadow: 0 0 0 4px rgba(65, 118, 144, .22); } }
+@keyframes am-flash  { from { background: rgba(10, 138, 29, .18); } to { background: transparent; } }
+@keyframes am-tick   { 0% { transform: scale(1); } 40% { transform: scale(1.35) rotate(-8deg); } 100% { transform: scale(1); } }
+
+/* loading bar on navigation: always present, so it also works with reduced motion */
+#amProgress { position: fixed; top: 0; left: 0; z-index: 9999; height: 3px; width: 0; background: var(--accent, #f5dd5d); box-shadow: 0 0 8px var(--accent, #f5dd5d); pointer-events: none; }
+#amProgress.go { animation: am-load 2.5s cubic-bezier(.2, .7, .3, 1) forwards; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* frame */
+  #header { animation: am-drop .45s cubic-bezier(.2, .8, .3, 1) both; }
+  div.breadcrumbs { animation: am-fade .5s .15s both; }
+  #content > h1, #content > h2 { animation: am-rise .45s .2s both; }
+  #user-tools a { transition: color .2s, text-shadow .2s; }
+  #user-tools a:hover { text-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+
+  /* side menu: modules slide in one after another */
+  #nav-sidebar .module, #content-main > .module, .dashboard .module { animation: am-left .45s calc(.08s + var(--i, 0) * 70ms) both; }
+  #nav-sidebar .module tr, .dashboard .module tr { transition: background .2s, box-shadow .2s; }
+  #nav-sidebar .module tr:hover, .dashboard .module tr:hover { box-shadow: inset 3px 0 0 var(--primary, #79aec8); }
+  #nav-sidebar .current-model { position: relative; overflow: hidden; }
+  #nav-sidebar .current-model th::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); animation: am-sheen 1.2s .6s ease-out both; pointer-events: none; }
+  #nav-sidebar a.addlink, .module a.addlink, .module a.changelink { transition: transform .2s; display: inline-block; }
+  #nav-sidebar a.addlink:hover, .module a.addlink:hover, .module a.changelink:hover { transform: translateX(3px); }
+
+  /* buttons at the top (Excel / PDF / CSV / Print / Add user): pop in, lift on hover */
+  .object-tools li { animation: am-pop .4s calc(.25s + var(--i, 0) * 60ms) both; }
+  .object-tools a { transition: transform .2s, box-shadow .2s, background .2s; }
+  .object-tools a:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+  .object-tools a.addlink:hover { animation: am-glow 1.2s infinite; }
+
+  /* search bar */
+  #toolbar { animation: am-rise .45s .3s both; }
+  #searchbar { transition: border-color .2s, box-shadow .25s, width .3s; }
+  #searchbar:focus { border-color: var(--primary, #79aec8); box-shadow: 0 0 0 3px rgba(121, 174, 200, .3); outline: 0; }
+  #toolbar img[src*="search"] { transition: transform .3s; }
+  #toolbar form:focus-within img[src*="search"] { transform: scale(1.2) rotate(-10deg); }
+
+  /* list: header underline, rows come in one by one */
+  #result_list thead th { position: relative; }
+  #result_list thead th::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--primary, #79aec8); transform-origin: left; animation: am-grow-x .6s .35s ease-out both; }
+  #result_list thead th.sorted { transition: background .2s; }
+  #result_list tbody tr { animation: am-rise .4s calc(.35s + var(--r, 0) * 45ms) both; transition: background .2s, box-shadow .2s; }
+  #result_list tbody tr:hover { background: var(--selected-row, #ffc); box-shadow: inset 3px 0 0 var(--primary, #79aec8); }
+  #result_list tbody tr.selected { transition: background .3s; }
+  #result_list tbody th a, #result_list tbody td a { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .3s; text-decoration: none; }
+  #result_list tbody th a:hover, #result_list tbody td a:hover { background-size: 100% 1px; }
+  #result_list img[src*="icon-yes"], #result_list img[src*="icon-no"] { animation: am-pop .45s calc(.6s + var(--r, 0) * 45ms) both; }
+  #result_list tr:hover img[src*="icon-yes"] { animation: am-tick .45s; }
+  #result_list tbody tr.am-new { animation: am-rise .4s both, am-flash 2s .4s ease-out; }
+
+  /* filter panel on the right */
+  #changelist-filter { animation: am-right .5s .3s both; }
+  #changelist-filter h2 { position: relative; overflow: hidden; }
+  #changelist-filter h2::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent); animation: am-sheen 1.2s .9s ease-out both; }
+  #changelist-filter li { animation: am-left .35s calc(.45s + var(--i, 0) * 30ms) both; }
+  #changelist-filter li a { display: inline-block; transition: transform .2s, color .2s; }
+  #changelist-filter li a:hover { transform: translateX(4px); }
+  #changelist-filter li.selected { box-shadow: inset 3px 0 0 var(--primary, #79aec8); }
+  #changelist-filter details > summary { transition: color .2s; }
+  .paginator { animation: am-fade .5s .7s both; }
+
+  /* bulk action bar */
+  #changelist .actions { animation: am-rise .4s .3s both; }
+  #changelist .actions select, #changelist .actions .button { transition: box-shadow .2s, transform .2s; }
+  #changelist .actions .button:hover { transform: translateY(-1px); }
+
+  /* change form: sections rise in, header strip shines, fields glow on focus */
+  #content-main form fieldset.module, .inline-group, .submit-row { animation: am-rise .45s calc(.2s + var(--i, 0) * 80ms) both; }
+  #content-main form fieldset.module > h2 { position: relative; overflow: hidden; }
+  #content-main form fieldset.module > h2::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .4), transparent); animation: am-sheen 1.3s calc(.5s + var(--i, 0) * 80ms) ease-out both; }
+  .form-row { transition: background .25s, box-shadow .25s; }
+  .form-row:focus-within { background: var(--darkened-bg, #f8f8f8); box-shadow: inset 3px 0 0 var(--primary, #79aec8); }
+  .form-row input[type=text], .form-row input[type=email], .form-row input[type=password], .form-row input[type=number],
+  .form-row select, .form-row textarea, .vTextField, .selector-filter input { transition: border-color .2s, box-shadow .25s; }
+  .form-row input:focus, .form-row select:focus, .form-row textarea:focus, .selector-filter input:focus { border-color: var(--primary, #79aec8); box-shadow: 0 0 0 3px rgba(121, 174, 200, .28); outline: 0; }
+  .form-row input[type=checkbox] { transition: transform .2s; }
+  .form-row input[type=checkbox]:checked { animation: am-tick .35s; }
+  .form-row label { transition: color .2s; }
+  .form-row:focus-within > div > label, .form-row:focus-within .flex-container > label { color: var(--link-fg, #447e9b); }
+  .errornote, .errorlist { animation: am-shake .45s; }
+  .form-row.errors { animation: am-shake .45s .1s; }
+
+  /* two-box pickers (groups, permissions, units) */
+  .selector-available, .selector-chosen { transition: box-shadow .25s; }
+  .selector-available:focus-within, .selector-chosen:focus-within { box-shadow: 0 6px 16px rgba(0, 0, 0, .1); }
+  .selector-chooser a, .selector .selector-chooseall, .selector .selector-clearall { transition: transform .2s, opacity .2s; }
+  .selector-chooser a.active:hover { transform: scale(1.25); }
+  .selector select option { transition: background .15s; }
+  .selector select.am-moved { animation: am-flash 1s ease-out; }
+
+  /* save buttons */
+  .submit-row input, .submit-row a, .button, input[type=submit], input[type=button] { position: relative; overflow: hidden; transition: transform .15s, box-shadow .2s, background .2s; }
+  .submit-row input:hover, .submit-row a.deletelink:hover, .button:hover, input[type=submit]:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, .16); }
+  .submit-row input:active, .button:active, input[type=submit]:active { transform: translateY(0) scale(.97); }
+  .submit-row input.default { animation: am-glow 2.4s 1.2s 2; }
+  .am-ripple { position: absolute; border-radius: 50%; background: currentColor; pointer-events: none; animation: am-ripple .6s ease-out forwards; }
+
+  /* history and delete pages */
+  #change-history tbody tr, .delete-confirmation ul li { animation: am-rise .35s calc(.25s + var(--r, 0) * 40ms) both; }
+
+  /* theme toggle */
+  .theme-toggle svg { transition: transform .5s; }
+  .theme-toggle:hover svg { transform: rotate(180deg); }
+}
+
+@media print {
+  #amProgress { display: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
