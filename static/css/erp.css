@@ -854,3 +854,17 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   .filter-toggle { display: none !important; }
   .filter-toggle + form.filters { display: none !important; }
 }
+
+/* Logins on a phone: the user is the card's title, Change is a wide button */
+@media (max-width: 575.98px) {
+  table.phone-cards.login-table > tbody > tr > td.num:first-child + td { justify-content: flex-start; padding: 4px 40px 10px 0 !important; font-size: 1rem; }
+  table.phone-cards.login-table > tbody > tr > td.num:first-child + td::before { content: none; }
+  table.phone-cards.login-table .who .avatar { width: 34px; height: 34px; font-size: .95rem; }
+  table.phone-cards.login-table > tbody > tr > td.no-print { padding-top: 10px !important; }
+  table.phone-cards.login-table > tbody > tr > td.no-print .btn { flex: 1 1 100%; height: 40px; justify-content: center; }
+  table.phone-cards.login-table > tbody > tr.is-off { opacity: .75; }
+}
+@media (max-width: 575.98px) {
+  .login-change .card-footer .btn { flex: 1 1 0; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .login-change .input-group > .form-control { font-size: 16px; }   /* stops phones zooming in on tap */
+}
