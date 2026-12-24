@@ -202,6 +202,68 @@ window.ERPMotion = {
     blocks.forEach(el => io.observe(el));
   }
 };
+
+// Phone screens: filters fold behind a "Filters" button, and list tables read as cards
+// (each cell gets its column heading as data-label; the CSS turns rows into cards below 576px).
+(function () {
+  document.querySelectorAll("form.filters").forEach(function (form, n) {
+    if (form.previousElementSibling && form.previousElementSibling.classList.contains("filter-toggle")) return;
+    var used = [].filter.call(form.querySelectorAll("input[name], select[name]"), function (el) {
+      return el.type !== "hidden" && el.name !== "page" && el.value;
+    }).length;
+    form.id = form.id || "filters" + n;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm filter-toggle no-print";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", form.id);
+    btn.innerHTML = '<i class="bi bi-funnel"></i> Filters' + (used ? ' <span class="badge">' + used + "</span>" : "") +
+      ' <i class="bi bi-chevron-down chev"></i>';
+    btn.addEventListener("click", function () {
+      var open = form.classList.toggle("open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    form.parentNode.insertBefore(btn, form);
+  });
+
+  document.querySelectorAll(".table-responsive > table, .table-scroll > table").forEach(function (table) {
+    var head = table.tHead;
+    if (!head || !head.rows.length || head.rows.length > 3 || table.classList.contains("no-cards")) return;
+    if (table.querySelector("tbody input:not([type=hidden]):not([type=file]), tbody select, tbody textarea")) return;
+    // one label per column; a two-row heading gives "Group · Column"
+    var grid = [];
+    [].forEach.call(head.rows, function (row, r) {
+      grid[r] = grid[r] || [];
+      var c = 0;
+      [].forEach.call(row.cells, function (th) {
+        while (grid[r][c] !== undefined) c++;
+        var text = th.textContent.replace(/\s+/g, " ").trim();
+        for (var i = 0; i < (th.rowSpan || 1); i++)
+          for (var k = 0; k < (th.colSpan || 1); k++) { grid[r + i] = grid[r + i] || []; grid[r + i][c + k] = text; }
+        c += th.colSpan || 1;
+      });
+    });
+    var labels = (grid[0] || []).map(function (_, c) {
+      var parts = [];
+      grid.forEach(function (row) { if (row[c] && parts.indexOf(row[c]) < 0) parts.push(row[c]); });
+      return parts.join(" · ");
+    });
+    if (labels.length < 3) return;
+    table.classList.add("phone-cards");
+    [].forEach.call(table.tBodies, function (body) {
+      [].forEach.call(body.rows, function (tr) {
+        var col = 0;
+        [].forEach.call(tr.cells, function (td) {
+          if (td.colSpan > 1 && tr.cells.length === 1) td.classList.add("c-wide");
+          else if (tr.classList.contains("total") && /^total\b/i.test(td.textContent.trim())) td.classList.add("c-title");
+          else if (labels[col]) td.setAttribute("data-label", labels[col]);
+          if (!td.textContent.trim() && !td.querySelector("a, button, img, i, input, form")) td.classList.add("c-empty");
+          col += td.colSpan || 1;
+        });
+      });
+    });
+  });
+})();
 ERPMotion.run();
 
 // Notification bell: load alerts in the background so pages stay fast.
