@@ -89,6 +89,10 @@ if _db_url:
     from urllib.parse import unquote, urlparse
 
     _u = urlparse(_db_url)
+    # Supabase's transaction pooler (port 6543) hands a server connection to each transaction, so Django must not
+    # keep connections or use server-side cursors. The session pooler (port 5432) allows only a few clients (15), so
+    # connections are closed after each request there too unless ERP_DB_CONN_MAX_AGE says otherwise.
+    _txn_pooler = (_u.port or 5432) == 6543
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -98,7 +102,8 @@ if _db_url:
             "HOST": _u.hostname,
             "PORT": str(_u.port or 5432),
             "ATOMIC_REQUESTS": True,
-            "CONN_MAX_AGE": 60,
+            "CONN_MAX_AGE": 0 if _txn_pooler else int(os.environ.get("ERP_DB_CONN_MAX_AGE", "0")),
+            "DISABLE_SERVER_SIDE_CURSORS": _txn_pooler,
             "OPTIONS": {"sslmode": os.environ.get("ERP_DB_SSLMODE", "require")},
         }
     }
