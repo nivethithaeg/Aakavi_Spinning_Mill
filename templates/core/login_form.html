@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load erp %}
 {% block content %}
 <div class="page-head"><h1>Change login</h1><a href="{% url 'login_list' %}" class="btn btn-sm btn-link no-print">‹ Back to Logins</a></div>
-<form method="post" class="card login-change" style="max-width:560px" novalidate>{% csrf_token %}
-  <div class="card-header lc-head"><span class="avatar">{{ target.username|first|upper }}</span>
+<form method="post" class="card login-change" id="lcForm" style="max-width:560px" novalidate>{% csrf_token %}
+  <div class="card-header lc-head"><span class="avatar" id="lcAvatar">{{ target.username|first|upper }}</span>
     <div><b>{{ target.get_full_name|default:target.username }}</b><div class="small text-muted">{{ role }}{% if target.pk == request.user.pk %} · your own login{% endif %}</div></div></div>
   <div class="card-body">
     {{ form.non_field_errors }}
@@ -26,7 +26,7 @@
     </div>
     <div class="form-text">{{ form.password1.help_text }}</div>
   </div>
-  <div class="card-footer d-flex gap-2 justify-content-end"><a href="{% url 'login_list' %}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div>
+  <div class="card-footer d-flex gap-2 justify-content-end"><a href="{% url 'login_list' %}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary" id="lcSave"><i class="bi bi-check2"></i> Save</button></div>
 </form>
 {% endblock %}
 {% block scripts %}<script>
@@ -56,6 +56,29 @@
     mark.classList.toggle("bad", !!both && p1.value !== p2.value);
     mark.querySelector("i").className = both && p1.value !== p2.value ? "bi bi-x-lg" : "bi bi-check-lg";
   }
-  p1.addEventListener("input", update); p2.addEventListener("input", update); update();
+  // the avatar letter follows the username typed, with a flip
+  var user = document.getElementById("{{ form.username.id_for_label }}"), avatar = document.getElementById("lcAvatar"), start = user.value;
+  user.addEventListener("input", function () {
+    var letter = (user.value.trim().charAt(0) || "?").toUpperCase();
+    if (avatar.textContent === letter) return;
+    avatar.textContent = letter; avatar.classList.remove("flip"); void avatar.offsetWidth; avatar.classList.add("flip");
+    ready();
+  });
+  // Save glows once there is something valid to save
+  var save = document.getElementById("lcSave");
+  function ready() {
+    var pw = p1.value || p2.value, ok = pw ? (p1.value === p2.value && score(p1.value) >= 2) : user.value.trim() && user.value.trim() !== start;
+    save.classList.toggle("ready", !!ok);
+  }
+  // a confirm that does not match shakes once the typing stops
+  var wait;
+  p2.addEventListener("input", function () {
+    clearTimeout(wait);
+    wait = setTimeout(function () {
+      if (p2.value && p1.value !== p2.value) { p2.classList.remove("motion-shake"); void p2.offsetWidth; p2.classList.add("motion-shake"); }
+    }, 600);
+  });
+  document.getElementById("lcForm").addEventListener("submit", function () { save.classList.add("saving"); });
+  p1.addEventListener("input", function () { update(); ready(); }); p2.addEventListener("input", function () { update(); ready(); }); update();
 })();
 </script>{% endblock %}

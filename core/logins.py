@@ -9,6 +9,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from . import roles
 from .exports import export
@@ -73,7 +74,8 @@ def login_list(request):
         return export(request.GET["export"], "Logins", ["User", "Username", "Role", "Units", "Last log in", "Status"],
                       [[r["name"] or r["user"].username, r["user"].username, r["role"], r["units"], r["user"].last_login or "Never",
                         "Active" if r["user"].is_active else "Disabled"] for r in users])
-    return render(request, "core/logins.html", {"title": "Logins", "users": users,
+    changed = request.GET.get("changed", "")
+    return render(request, "core/logins.html", {"title": "Logins", "users": users, "changed": int(changed) if changed.isdigit() else None,
                                                 "can_edit": has_perm(request.user, "admin", "edit")})
 
 
@@ -101,7 +103,7 @@ def login_change(request, pk):
             update_session_auth_hash(request, target)       # stay signed in after changing one's own password
         done = [f"username {old_name} → {new_name}" if new_name != old_name else "", "password" if password else ""]
         messages.success(request, f"Login of {new_name} changed: {' and '.join(x for x in done if x)}.")
-        return redirect("login_list")
+        return redirect(f"{reverse('login_list')}?changed={target.pk}")      # the list flashes that row
     profile = _profile(target)
     return render(request, "core/login_form.html", {"title": f"Change login · {target.username}", "form": form, "target": target,
                                                     "role": profile.get_role_display() if profile else ""})

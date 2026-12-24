@@ -1207,7 +1207,7 @@ class LoginsPageTests(TestCase):
             page = self.client.post(url, data)
             self.assertEqual(page.status_code, 200)
             self.assertIn(field, page.context["form"].errors, data)
-        self.assertRedirects(self.client.post(url, {"username": "acc2", "password1": "New-pass-456", "password2": "New-pass-456"}), "/logins/")
+        self.assertRedirects(self.client.post(url, {"username": "acc2", "password1": "New-pass-456", "password2": "New-pass-456"}), f"/logins/?changed={target.pk}")
         target.refresh_from_db()
         self.assertEqual(target.username, "acc2")
         self.assertTrue(target.check_password("New-pass-456"))
