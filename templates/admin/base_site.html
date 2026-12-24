@@ -2,5 +2,7 @@
 {% block extrahead %}{{ block.super }}
 <link rel="stylesheet" href="{% static 'css/popup.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/admin-motion.css' %}?v={{ asset_version }}">
+<link rel="stylesheet" href="{% static 'css/admin-phone.css' %}?v={{ asset_version }}">
 <script src="{% static 'js/popup.js' %}?v={{ asset_version }}" defer></script>
+<script src="{% static 'js/admin-phone.js' %}?v={{ asset_version }}" defer></script>
 <script src="{% static 'js/admin-motion.js' %}?v={{ asset_version }}" defer></script>{% endblock %}

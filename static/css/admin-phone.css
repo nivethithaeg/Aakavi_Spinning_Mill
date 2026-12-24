@@ -1,0 +1,94 @@
+/* Phone layout for the Django admin pages (Users & permissions, Business settings, Approval rules ...).
+   admin-phone.js adds the Filters button and puts each column heading on its cells as data-label. */
+.am-filter-toggle { display: none; }
+
+@media (max-width: 767px) {
+  /* compact header */
+  #header { padding: 10px 14px; gap: 6px; }
+  #site-name, #branding h1 { font-size: 1.05rem; line-height: 1.3; }
+  #user-tools { font-size: .68rem; line-height: 1.7; margin: 0; }
+  div.breadcrumbs { padding: 8px 14px; font-size: .78rem; }
+  #content { padding: 12px 14px 24px; }
+  #content > h1 { font-size: 1.15rem; margin-bottom: 10px; }
+
+  /* top buttons wrap neatly */
+  .object-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; float: none; }
+  .object-tools li { margin: 0 !important; }
+  .object-tools a { padding: 6px 12px; }
+
+  /* Filter: a button above the list; the panel opens under it */
+  #changelist.filtered { display: flex; flex-direction: column; }
+  #changelist-filter { order: -1; display: none; width: auto; margin: 0 0 12px !important; flex: none; }
+  #changelist-filter.open { display: block; }
+  .am-filter-toggle { order: -2; display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 10px; padding: 9px 12px;
+    border: 1px solid var(--hairline-color, #e8e8e8); border-radius: 6px; background: var(--body-bg, #fff); color: var(--body-fg, #333);
+    font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .am-filter-toggle .n { padding: 0 7px; border-radius: 999px; background: var(--primary, #79aec8); color: #fff; font-size: .72rem; }
+  .am-filter-toggle .chev { margin-left: auto; transition: transform .25s; }
+  .am-filter-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  #changelist-filter ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 10px; }
+  #changelist-filter li { margin: 0; padding: 0; list-style: none; }
+  #changelist-filter li a { display: inline-block; padding: 4px 10px; border: 1px solid var(--hairline-color, #e8e8e8); border-radius: 999px; }
+  #changelist-filter li.selected { border: 0; padding: 0; margin: 0; box-shadow: none !important; }
+  #changelist-filter li.selected a { background: var(--primary, #79aec8); border-color: var(--primary, #79aec8); color: #fff; }
+  #changelist-filter h3, #changelist-filter details > summary { padding: 8px 12px 2px; margin: 0; }
+
+  /* search */
+  #toolbar form > div { display: flex; gap: 6px; align-items: center; }
+  #toolbar form #searchbar { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; height: 34px; box-sizing: border-box; }
+  #toolbar form input[type=submit] { flex: none; height: 34px; }
+
+  /* bulk actions */
+  #changelist .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  #changelist .actions select { flex: 1 1 140px; min-width: 0; }
+  #changelist .actions .action-counter { flex-basis: 100%; }
+
+  /* change form: checkbox beside its label, fields full width */
+  .aligned .form-row .checkbox-row, .form-row .checkbox-row { display: flex; flex-direction: row !important; align-items: center !important;
+    justify-content: flex-start; gap: 8px; text-align: left; }
+  .aligned .form-row .checkbox-row input, .form-row .checkbox-row input { margin: 0; flex: none; }
+  .aligned .form-row .checkbox-row label, .form-row .checkbox-row label { width: auto; padding: 0 !important; margin: 0; text-align: left; }
+  .aligned .form-row .checkbox-row + .help, .form-row .checkbox-row ~ .help { margin-left: 0 !important; padding-left: 0 !important; text-align: left; }
+  .form-row input[type=text], .form-row input[type=email], .form-row input[type=number], .form-row input[type=password],
+  .form-row input[type=url], .form-row select, .form-row textarea, .vTextField, .vLargeTextField { width: 100%; max-width: 100%; box-sizing: border-box; }
+  .form-row .datetime input.vDateField, .form-row .datetime input.vTimeField { width: auto; max-width: 60%; }
+  .readonly { overflow-wrap: anywhere; }
+  .submit-row { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+  .submit-row input, .submit-row a.deletelink, .submit-row a.closelink { width: 100%; margin: 0 !important; box-sizing: border-box; text-align: center; height: 40px; }
+  .submit-row a.deletelink { display: flex; align-items: center; justify-content: center; }
+}
+
+/* the list: one card per row */
+@media (max-width: 575.98px) {
+  #changelist .results { overflow: visible; }
+  #result_list.am-cards { display: block; width: 100%; border: 0; }
+  #result_list.am-cards thead { display: none; }
+  #result_list.am-cards tbody { display: block; }
+  #result_list.am-cards tbody tr { display: block; position: relative; margin: 0 0 10px; padding: 8px 14px; border: 1px solid var(--hairline-color, #e8e8e8);
+    border-radius: 10px; background: var(--body-bg, #fff); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+  #result_list.am-cards tbody tr.selected { background: var(--selected-row, #ffc); }
+  #result_list.am-cards tbody tr > th, #result_list.am-cards tbody tr > td { display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap;
+    gap: 2px 10px; padding: 6px 0; border: 0; border-bottom: 1px dashed var(--hairline-color, #e8e8e8); background: transparent; text-align: right;
+    white-space: normal; overflow-wrap: anywhere; }
+  #result_list.am-cards tbody tr > :last-child { border-bottom: 0; }
+  #result_list.am-cards tbody tr > [data-label]::before { content: attr(data-label); margin-right: auto; max-width: 48%; text-align: left;
+    color: var(--body-quiet-color, #666); font-size: .68rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  #result_list.am-cards tbody tr > .am-empty { display: none; }
+  /* the first column (the link to open the row) reads as the card's title */
+  #result_list.am-cards tbody tr > th { justify-content: flex-start; font-size: .95rem; padding-right: 30px; }
+  #result_list.am-cards tbody tr > th::before { content: none !important; }
+  /* the select box sits in the corner */
+  #result_list.am-cards tbody tr > td.action-checkbox { position: absolute; top: 10px; right: 12px; padding: 0; border: 0; }
+  #result_list.am-cards tbody tr > td.action-checkbox + th { padding-right: 34px; }
+  /* cells you can edit right in the list (Business settings): label above, field full width */
+  #result_list.am-cards tbody tr > td.am-field { display: block; text-align: left; }
+  #result_list.am-cards tbody tr > td.am-field::before { display: block; max-width: none; margin-bottom: 4px; }
+  #result_list.am-cards tbody tr > td.am-field input:not([type=checkbox]), #result_list.am-cards tbody tr > td.am-field select,
+  #result_list.am-cards tbody tr > td.am-field textarea { width: 100%; box-sizing: border-box; }
+  #changelist .paginator { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0; padding: 8px 0; }
+  #changelist .paginator input[type=submit] { flex: 1 1 100%; height: 40px; }
+}
+
+@media print {
+  .am-filter-toggle { display: none !important; }
+}
