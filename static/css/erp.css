@@ -960,30 +960,3 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   table.phone-wide > tbody > tr > td { padding: 4px 2px !important; }
   table.phone-wide td.no-print .btn { font-size: .62rem; padding: 6px 2px !important; }
 }
-
-/* a phone-wide page comes sideways (landscape) on a phone held upright, on Android and iPhone, also with auto-rotate off.
-   When the phone itself turns the screen to landscape, this stops and the ordinary page fills the screen. */
-@media screen and (max-width: 599.98px) and (orientation: portrait) {
-  html:has(table.phone-wide) { overflow: hidden; }
-  body:has(table.phone-wide) { position: fixed; top: 0; left: 100vw; width: 100vh; width: 100dvh; height: 100vw; margin: 0; overflow: hidden;
-    transform: rotate(90deg); transform-origin: 0 0; }
-  body:has(table.phone-wide) .erp-shell { height: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-  body:has(table.phone-wide) .erp-content { min-height: 100%; height: max-content; }
-  body:has(table.phone-wide) .erp-topbar { padding: 6px 14px; }
-  body:has(table.phone-wide) .erp-main { padding-top: 10px; }
-  body:has(table.phone-wide) .page-head { margin-bottom: 8px; }
-  body:has(table.phone-wide) .filters .row > .col-auto { flex: 0 0 25%; max-width: 25%; }
-  /* menus and messages are placed for an upright page: put them right here */
-  body:has(table.phone-wide) .erp-topbar .dropdown-menu { inset: 100% 0 auto auto !important; transform: none !important; }
-  body:has(table.phone-wide) .alert-menu-body { max-height: calc(100vw - 130px); }
-  body:has(table.phone-wide) .ripple { display: none; }
-  body:has(table.phone-wide) .offcanvas-backdrop { width: 100%; height: 100%; }
-  body:has(table.phone-wide) .erp-popup { rotate: 90deg; max-width: calc(100vh - 2rem); max-height: calc(100vw - 1rem); overflow: auto; }
-  /* room for ordinary sizes again */
-  table.phone-wide { font-size: .85rem; }
-  table.phone-wide > thead > tr > th { padding: 7px 8px !important; font-size: .68rem; }
-  table.phone-wide > tbody > tr > td { padding: 7px 8px !important; }
-  table.phone-wide td.no-print .btn { display: inline-block; width: auto; margin: 0; padding: 5px 10px !important; font-size: .75rem; }
-  table.phone-wide td.no-print form { display: inline-block !important; }
-  .card:has(> .table-scroll > table.phone-wide) { margin-left: 0; margin-right: 0; }
-}
