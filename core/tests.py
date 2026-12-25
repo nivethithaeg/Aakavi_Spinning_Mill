@@ -1875,3 +1875,41 @@ class StockTests(TestCase):
             SalesRecord.objects.all().delete()
             self.assertEqual(kgs(), before)
             self.assertNotContains(self.client.get("/alerts/menu/"), "Stock below zero")
+
+    def test_pages_use_kept_rows_until_they_change(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from purchase.models import Item
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with self.settings(REPORT_CACHE_SECONDS=300):
+            self.client.post("/sales-record/new/", self.sale)
+            self.client.get("/")        # shows the "saved" message
+            for url in ("/sales-record/", "/sales-record/new/", "/purchase-orders/", "/transfers/new/"):
+                first = self.client.get(url)
+                with CaptureQueriesContext(connection) as ran:
+                    again = self.client.get(url)
+                self.assertLessEqual(len(ran), 4, url)
+                same = [re.sub(r'csrfmiddlewaretoken" value="[^"]*', "", r.content.decode()) for r in (first, again)]
+                self.assertEqual(*same)
+            sale = SalesRecord.objects.get()
+            # changed without an AuditLog row by this server (a rename does this): seen, because the server notes its own writes
+            with mock.patch("sales.views.stock.saved", lambda *a: SalesRecord.objects.filter(pk=sale.pk).update(name="Renamed Party")):
+                self.client.post("/sales-record/new/", dict(self.sale, invoice="second"))
+            self.assertContains(self.client.get("/sales-record/"), "Renamed Party")
+            # changed from another computer: seen through its AuditLog row
+            sale.refresh_from_db()
+            sale.name = "Other Computer"
+            sale.save()
+            self.assertContains(self.client.get("/sales-record/"), "Other Computer")
+            sale.delete()
+            self.assertNotContains(self.client.get("/sales-record/"), "Other Computer")
+            Item.objects.create(name="Brand new item")
+            self.assertContains(self.client.get("/purchase-orders/new/"), "Brand new item")
+
+    def test_a_failed_save_saves_nothing(self):
+        from unittest import mock
+        self.client.raise_request_exception = False
+        with mock.patch("sales.views.stock.saved", side_effect=RuntimeError("stop")):
+            self.assertEqual(self.client.post("/sales-record/new/", self.sale).status_code, 500)
+        self.assertFalse(SalesRecord.objects.exists())

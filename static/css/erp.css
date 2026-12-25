@@ -484,14 +484,14 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
 @media (prefers-reduced-motion: no-preference) {
   /* page blocks, tiles and cards rise in turn; table rows fade in */
-  .motion-in { animation: m-rise .55s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+  .motion-in { animation: m-rise .22s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 15ms); }
   .motion-wait { opacity: 0; }
-  .motion-in .motion-row { animation: m-fade .45s ease-out backwards; animation-delay: calc(.2s + var(--r, 0) * 22ms); }
+  .motion-in .motion-row { animation: m-fade .2s ease-out backwards; animation-delay: calc(var(--r, 0) * 6ms); }
 
   /* lists such as Latest entries: rows slide in, badges pop, hover shows the action colour */
-  .motion-in .dash-row { animation: m-slide .45s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(.2s + var(--r, 0) * 70ms); }
-  .motion-in .dash-row .badge { animation: m-pop .45s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(.35s + var(--r, 0) * 70ms); }
-  .motion-in .dash-row .amt { animation: m-fade .5s ease-out backwards; animation-delay: calc(.45s + var(--r, 0) * 70ms); }
+  .motion-in .dash-row { animation: m-slide .22s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--r, 0) * 15ms); }
+  .motion-in .dash-row .badge { animation: m-pop .22s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(var(--r, 0) * 15ms); }
+  .motion-in .dash-row .amt { animation: m-fade .22s ease-out backwards; animation-delay: calc(var(--r, 0) * 15ms); }
   .dash-row { position: relative; border-radius: 8px; transition: background-color .2s, padding .2s, transform .2s; }
   .dash-row::before { content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 3px; border-radius: 3px; background: var(--accent, var(--c-blue));
     transform: scaleY(0); transition: transform .2s cubic-bezier(.2,.7,.2,1); }
@@ -501,8 +501,8 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   .dash-row .badge { transition: transform .2s; }
 
   /* Activity log: rows slide in, badges pop, hover shows the action colour, change details drop open */
-  .motion-in .log-table .motion-row { animation: m-slide .4s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(.2s + var(--r, 0) * 35ms); }
-  .motion-in .log-table .motion-row .badge { animation: m-pop .45s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(.3s + var(--r, 0) * 35ms); }
+  .motion-in .log-table .motion-row { animation: m-slide .2s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--r, 0) * 8ms); }
+  .motion-in .log-table .motion-row .badge { animation: m-pop .2s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(var(--r, 0) * 8ms); }
   .log-table tbody td:first-child { transition: box-shadow .2s; }
   .log-table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent, var(--c-blue)); }
   .log-table .badge { transition: transform .2s; }
@@ -514,7 +514,7 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   .log-table details[open] > div:nth-of-type(n+4) { animation-delay: 120ms; }
   /* list pages (Daily expenses, Sales record ...): status dots, row colour on hover, link underline, totals */
   .motion-in .list-table .motion-row .sev::before, .motion-in .list-table .motion-row .badge::before {
-    animation: m-pop .45s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(.35s + var(--r, 0) * 22ms); }
+    animation: m-pop .2s cubic-bezier(.3,1.6,.5,1) backwards; animation-delay: calc(var(--r, 0) * 6ms); }
   .list-table .pay-unpaid::before { animation: m-pulse 2.2s ease-out 1.2s infinite !important; }
   .list-table .pay-cheque::before { animation: m-pulse 3s ease-out 1.2s infinite !important; }
   .list-table tbody tr { --accent: var(--c-blue); }
@@ -532,7 +532,7 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   .list-table tbody td a:not(.btn) { background-size: 0 2px; }
   .list-table tbody tr:hover td a:not(.btn) { background-size: 100% 2px; }
   .motion-in .table tr.total > td { animation: m-glow 1.6s ease-out 1.1s backwards; }
-  .motion-in .table tr.total > td.num { animation: m-glow 1.6s ease-out 1.1s backwards, m-fade .4s ease-out .5s backwards; }
+  .motion-in .table tr.total > td.num { animation: m-glow 1.6s ease-out 1.1s backwards, m-fade .2s ease-out backwards; }
   .motion-in form.filters .motion-field { animation-duration: .35s; animation-delay: calc(.1s + var(--f, 0) * 25ms); }
   .log-pager a { display: inline-block; transition: transform .15s; }
   .log-pager a:first-child:hover { transform: translateX(-3px); } .log-pager a:last-child:hover { transform: translateX(3px); }

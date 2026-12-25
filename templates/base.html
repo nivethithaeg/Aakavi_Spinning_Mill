@@ -86,6 +86,9 @@
   window.addEventListener("afterprint", function () { if (printing) set(printing); printing = null; });
 })();
 </script>
+{# the page behind a link is fetched when the mouse rests on it or a finger touches it, so it opens at once (Chrome, Edge) #}
+<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/*\\?*export=*"}},
+  {"not": {"href_matches": "/admin/*"}}, {"not": {"href_matches": "/static/*"}}, {"not": {"selector_matches": "[download], [target=_blank], [data-bs-toggle]"}}]}, "eagerness": "moderate"}]}</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
