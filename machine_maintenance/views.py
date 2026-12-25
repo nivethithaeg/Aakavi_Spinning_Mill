@@ -17,7 +17,7 @@ from doubling.views import my_units, unit_no
 
 from .models import CATEGORIES, DEPARTMENTS, STATUSES, MaintenanceEntry, MaintenanceLine
 
-COLUMNS = ["Unit", "Date", "Machine No", "Department", "Category", "Status"]
+COLUMNS = ["Unit", "Date", "Machine No", "Department", "Category", "Status", "Description / remarks"]
 
 
 def records(request):
@@ -50,8 +50,8 @@ def maintenance_list(request):
     lines = sorted(lines, key=lambda o: (o.entry.unit_id, DEPARTMENTS.index(o.entry.department)
                                          if o.entry.department in DEPARTMENTS else 99, o.entry_id, o.id))
     if g.get("export"):
-        return export(g["export"], "Yesterday's Work", COLUMNS,
-                      [[unit_no(o.entry.unit_id), o.entry.date, o.machine_no, o.entry.department, o.category, o.status]
+        return export(g["export"], "Maintenance report", COLUMNS,
+                      [[unit_no(o.entry.unit_id), o.entry.date, o.machine_no, o.entry.department, o.category, o.status, o.remarks]
                        for o in lines], f"Date {day:%d-%m-%Y}")
     units = []
     for unit in my_units(request):
@@ -62,7 +62,7 @@ def maintenance_list(request):
         units.append(dict(no=unit_no(unit.code), rows=rows,
                           pending=sum(1 for o in rows if o.status == "Pending")))
     return render(request, "machine_maintenance/list.html", {
-        "title": "Yesterday's Work", "day": day, "is_yesterday": day == yesterday(), "units": units,
+        "title": "Maintenance report", "day": day, "is_yesterday": day == yesterday(), "units": units,
         "departments": DEPARTMENTS, "categories": CATEGORIES, "statuses": STATUSES,
         "can_edit": has_perm(request.user, "maintenance", "edit"), "can_delete": full_control(request.user),
     })
@@ -75,7 +75,7 @@ def maintenance_form(request, pk=None):
     form = style(Form(request.POST or None, instance=obj))
     form.fields["unit"].queryset = my_units(request)
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    Lines = inlineformset_factory(MaintenanceEntry, MaintenanceLine, fields=["machine_no", "category", "status"],
+    Lines = inlineformset_factory(MaintenanceEntry, MaintenanceLine, fields=["machine_no", "category", "status", "remarks"],
                                   extra=0, min_num=1, validate_min=True, can_delete=bool(pk),
                                   formfield_callback=formfield_callback)
     lines = Lines(request.POST or None, instance=obj, prefix="lines")

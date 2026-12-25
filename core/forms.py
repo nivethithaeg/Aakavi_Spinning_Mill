@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.utils import timezone
 from django.db import models
 from django.db.models import Q
@@ -51,6 +52,12 @@ def formfield_callback(f, **kwargs):
     if isinstance(f, models.TextField):
         kwargs["widget"] = forms.Textarea(attrs={"rows": 2})
     field = f.formfield(**kwargs)
+    lowest = [v.limit_value for v in f.validators if isinstance(v, MinValueValidator)] if field is not None else []
+    if lowest and isinstance(field.widget, forms.NumberInput):     # e.g. "Kgs cannot be less than 0."
+        least, name = max(lowest), str(field.label)
+        text = f"{name} must be more than 0." if 0 < least < 1 else f"{name} cannot be less than {least}."
+        field.validators = [v for v in field.validators if not isinstance(v, MinValueValidator)] + [MinValueValidator(least, text.replace("%", "%%"))]
+        field.widget.attrs.update({"min": str(least), "data-min-text": text})
     if isinstance(f, (models.DateField, models.DateTimeField)) and field is not None:
         if f.name in FUTURE_DATE_FIELDS:
             field.widget.attrs["data-allow-future"] = ""

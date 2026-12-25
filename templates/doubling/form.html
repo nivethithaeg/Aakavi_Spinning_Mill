@@ -2,6 +2,7 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url list_url %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
+  {% include "core/_override.html" %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
     {% if count_add %}{% url count_add as count_url %}{% endif %}
     {% for field in form %}{% if field.name == "name" %}{% url 'name_add' as add_url %}{% include "core/_select_add.html" with field=field new_label="New name" no_edit=True %}{% elif field.name in counts %}{% include "core/_select_add.html" with add_url=count_url new_label="New count" no_edit=True %}{% else %}{% include "core/_field.html" %}{% endif %}{% endfor %}

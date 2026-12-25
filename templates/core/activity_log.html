@@ -18,7 +18,7 @@
     <td><span class="badge text-bg-{{ r.colour }}">{{ r.action }}</span></td>
     <td>{% if r.what %}<div class="small text-muted">{{ r.what }}</div>{% endif %}{{ r.item }}</td>
     <td class="small">{% if r.details %}{% if r.details|length > 3 %}<details><summary>{{ r.details.0 }} <span class="text-muted">+{{ r.details|length|add:"-1" }} more</span></summary>{% for d in r.details|slice:"1:" %}<div>{{ d }}</div>{% endfor %}</details>{% else %}{% for d in r.details %}<div>{{ d }}</div>{% endfor %}{% endif %}{% endif %}</td>
-    <td class="small">{{ r.note }}</td></tr>
+    <td class="small">{{ r.note }}{% if r.can_restore %}<form method="post" action="{% url 'restore_entry' r.pk %}" class="no-print mt-1" data-confirm="Restore {{ r.item }}? It comes back as it was before the delete.">{% csrf_token %}<button class="btn btn-sm btn-outline-success py-0">Restore</button></form>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No activity in this period.</td></tr>{% endfor %}
   </tbody></table></div>
   <div class="card-footer d-flex justify-content-between small no-print"><span>{{ page.paginator.count }} entries{% if page.paginator.num_pages > 1 %} · Page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span><span class="log-pager">{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>

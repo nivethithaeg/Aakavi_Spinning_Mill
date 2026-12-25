@@ -6,6 +6,7 @@ from django.forms import modelform_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
 from core.models import full_control, has_perm, user_unit_ids
@@ -15,7 +16,7 @@ from doubling.views import between_dates, my_units, unit_no
 from .models import ProductionEntry, WastageCategory, WastageDepartment, WastageEntry, YarnCount
 from .norms import NORM_PERCENT, excesses
 
-FIELDS = ["date", "unit", "count", "spinning_kgs", "autoconer_kgs", "bags"]
+FIELDS = ["date", "unit", "count", "spinning_kgs", "autoconer_kgs", "bags", "remarks"]
 
 
 def records(request, model=ProductionEntry):
@@ -31,8 +32,8 @@ def production_list(request):
             qs = qs.filter(**{f"{name}_id": g[name]})
     if g.get("export"):
         return export(g["export"], "Production Entries",
-                      ["Date", "Unit", "Count", "Spinning Kgs", "Autoconer Kgs", "Bags"],
-                      [[o.date, unit_no(o.unit_id), o.count_id, o.spinning_kgs, o.autoconer_kgs, o.bags]
+                      ["Date", "Unit", "Count", "Spinning Kgs", "Autoconer Kgs", "Bags", "Remarks"],
+                      [[o.date, unit_no(o.unit_id), o.count_id, o.spinning_kgs, o.autoconer_kgs, o.bags, o.remarks]
                        for o in qs[:20000]])
     params = g.copy()
     params.pop("page", None)
@@ -54,8 +55,9 @@ def production_form(request, pk=None):
     form = style(Form(request.POST or None, instance=obj))
     form.fields["unit"].queryset = my_units(request)
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and stock.allowed(request, form):
         rec = form.save()
+        stock.saved(request, form, rec)
         messages.success(request, f"Saved: {rec}, {rec.bags} bags.")
         return redirect("production_list")
     return render(request, "spinning/form.html", {"form": form, "title": f"{'Edit' if pk else 'New'} Production entry"})
@@ -68,8 +70,11 @@ def production_delete(request, pk):
         raise PermissionDenied("Only the owner or administrator can delete.")
     rec = get_object_or_404(records(request), pk=pk)
     label = str(rec)
+    short = stock.after_delete(rec)
     rec.delete()
     messages.success(request, f"Deleted: {label}.")
+    for text in short:
+        messages.warning(request, text)
     return redirect("production_list")
 
 

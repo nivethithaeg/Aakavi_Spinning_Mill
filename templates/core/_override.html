@@ -1,0 +1,7 @@
+{% comment %}What stops the entry (core.stock.allowed), and the box to save it all the same, for those who may.{% endcomment %}
+{% if form.non_field_errors %}<div class="card card-body border-danger mb-3" role="alert">
+  <div class="fw-semibold text-danger mb-1">Not saved. Please check:</div>
+  <ul class="mb-0 ps-3">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% if form.ask_override %}<label class="form-label small mt-2 mb-0" for="override_reason">Correct the entry, or give a reason to save it as it is (kept in the Activity log)</label>
+  <input id="override_reason" name="override_reason" maxlength="250" class="form-control form-control-sm" placeholder="Reason to save as it is">{% endif %}
+</div>{% endif %}

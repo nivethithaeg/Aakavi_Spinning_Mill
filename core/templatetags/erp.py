@@ -2,6 +2,7 @@ import datetime
 from decimal import Decimal
 
 from django import template
+from django.utils import timezone
 from django.utils.html import format_html
 
 register = template.Library()
@@ -25,6 +26,7 @@ def num(v, places=None):
         s = f"{d:,.3f}".rstrip("0").rstrip(".")
         return "0" if s in ("-0", "") else s
     if isinstance(v, datetime.datetime):
+        v = timezone.localtime(v) if timezone.is_aware(v) else v
         return v.strftime("%d-%m-%Y %H:%M")
     if isinstance(v, datetime.date):
         return v.strftime("%d-%m-%Y")

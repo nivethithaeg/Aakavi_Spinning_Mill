@@ -132,27 +132,37 @@ def receivable(request):
         groups = {k: bills for k, bills in groups.items() if bills}
     category_field = dict(name="category", label="Category", type="select", value=category if category in categories else "",
                           options=[(c, c) for c in categories])
-    rows, links, classes, total = [], [], [], ZERO
-    for n, key in enumerate(sorted(groups), 1):
-        running = ZERO
-        for i, b in enumerate(groups[key]):
-            running += b.balance
-            rows.append([n if i == 0 else "", b.name if i == 0 else "", b.date, _age(as_of, b.date), b.label, b.amount,
-                         b.settled or "", running, "" if b.is_excess else b.obj.category_id])
-            page, allowed = ("payment_edit", can_edit_payment) if b.is_excess else ("sales_edit", can_edit)
-            link = {1: f"{reverse('receivable_party')}?{urlencode({'name': b.name, 'as_of': as_of})}"} if i == 0 else {}
-            links.append({**link, 4: reverse(page, args=[b.obj.pk])} if allowed else link)
-            classes.append("group-first" if i == 0 else "group-more")
-        total += running
+    # unpaid sales first; what we paid a party above its bills (an advance to get back or adjust) in a part of its own
+    parts = [(label, [(key, [b for b in groups[key] if b.is_excess == advance]) for key in sorted(groups)])
+             for label, advance in (("Unpaid sales", False), ("Advances paid to parties", True))]
+    rows, links, classes, sections, totals = [], [], [], [], []
+    for label, found in parts:
+        found = [(key, bills) for key, bills in found if bills]
+        total = sum((b.balance for _, bills in found for b in bills), ZERO)
+        totals.append((total, len(found), sum(len(bills) for _, bills in found)))
+        if found:
+            sections.append((len(rows), f"{label} · Rs {total:,.2f}"))
+        for n, (key, bills) in enumerate(found, 1):
+            for i, b in enumerate(bills):
+                rows.append([n if i == 0 else "", b.name, b.date, _age(as_of, b.date), b.label, b.amount, b.settled or "", b.balance,
+                             sum((x.balance for x in bills), ZERO) if i == 0 else "", "" if b.is_excess else b.obj.category_id])
+                page, allowed = ("payment_edit", can_edit_payment) if b.is_excess else ("sales_edit", can_edit)
+                link = {1: f"{reverse('receivable_party')}?{urlencode({'name': b.name, 'as_of': as_of})}"}
+                links.append({**link, 4: reverse(page, args=[b.obj.pk])} if allowed else link)
+                classes.append("group-first" if i == 0 else "group-more")
+    summary = _summary("Total receivable (Rs)", *totals[0])
+    if totals[1][2]:
+        total, parties, entries = totals[1]
+        summary.append(("Advances paid (Rs)", total, f"{parties} part{'y' if parties == 1 else 'ies'} · not in the total receivable"))
     return _render(request, "Receivables", as_of, dict(
         columns=["S.No", "Name", "Invoice date", "Due Date", "Invoice number", "Value Rs", "Received Rs", "Balance Rs",
-                 "Category"],
-        rows=rows, cell_links=links, row_classes=classes,
-        summary=_summary("Total receivable (Rs)", total, len(groups), len(rows)),
+                 "Party balance Rs", "Category"],
+        rows=rows, cell_links=links, row_classes=classes, sections=sections if totals[1][2] else [], summary=summary,
         notes="Sales Records marked Unpaid, less the receipts entered in Payment / Receipt (taken off the oldest bill first). "
-              "A payment above the party's bills, or to a new name, is shown here as an excess. "
-              "Balance = running total for each customer, so the last row is the customer's total due. A bill leaves this "
-              "list when it is fully received or marked as paid. Click a name for all its entries from the first one."),
+              "Balance = what is still due on that bill; Party balance = the total due from that customer, on its first row. "
+              "A bill leaves this list when it is fully received (also when an earlier receipt of the customer covers it) or marked "
+              "as paid. What we paid a party above its bills is shown separately as an advance and is not in the total; what a "
+              "customer paid above the bills is on Payables, under Others. Click a name for all its entries from the first one."),
         filters=[name_field, category_field, due_field, dict(name="as_of", label="As of", type="date", value=as_of.isoformat())])
 
 
@@ -301,7 +311,7 @@ def payable(request):
               "first. Unpaid Daily expenses are shown under their category (drafts are left out), and an added category under "
               "Others. Doubling also has the payment (received kgs x job charge) from Doubling Dispatches/Received, and each "
               "Purchase order the total payment to the supplier, in a table of its Purchase category. "
-              "A receipt above the customer's bills is shown under Others as an excess. "
+              "A receipt above the customer's bills is shown under Others as an advance received. "
               "Date (next to the party name) = the date of the bill as entered (Daily expenses, Doubling). "
               "Total Balance = running total for each party, so the party's last row is its total payable. "
               "Rows follow the roles: Material payable first, then Conversion, Doubling, Spares and Others, each by party name. "
@@ -554,7 +564,7 @@ def payment_form(request, pk=None):
         text = f"Saved: {rec}. Balance to {word}: Rs {party.balance:,.2f}."
         if excess:
             page = "Payable" if rec.entry_type == RECEIPT else "Receivable"
-            text += f" Rs {excess:,.2f} is more than the bills, so it is added to {page}."
+            text += f" Rs {excess:,.2f} is more than the bills, so it is an advance, shown on {page}."
         messages.success(request, text)
         return redirect("payment_list")
     pending = {name: {kind: {"total": str(g[key].balance), "bill": g[key].open_bills[0].label,
@@ -586,7 +596,7 @@ def payment_name_add(request):
     name = known_names(*balances().values()).get(name_key(request.POST.get("name", "")))
     if name:
         HiddenOption.objects.filter(model=PartyName._meta.label, value__iexact=name).delete()
-        return JsonResponse({"id": name, "name": name})
+        return JsonResponse({"id": name, "name": name, "existing": True})
     return name_add(request)
 
 

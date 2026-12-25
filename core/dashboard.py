@@ -19,7 +19,7 @@ from spinning.models import ProductionEntry
 
 from .context_processors import menu_link
 from .exports import export
-from .inventory import stock_by_unit, total
+from .inventory import stock_by_unit, total, yarn_total
 from .models import DocStatus, Unit, has_perm
 from .views import scope_ids
 
@@ -105,9 +105,11 @@ def dashboard(request):
         stock, url = stock_by_unit(ids, today), menu_link(user, "Inventory", "Inventory stock")
         bale_bags = PurchaseOrder.objects.filter(category="Material payable", unit__pk__in=ids, unit__active=True,
                                                  date__lte=today).aggregate(s=Sum("bag"))["s"] or 0
-        d["stock"] = [(label, url, total(stock, name) if name else None, bale_bags if name == "bale" else None)
+        bale_bags -= ConversionRecord.objects.filter(unit__pk__in=ids, unit__active=True, date__lte=today).aggregate(s=Sum("bales"))["s"] or 0
+        yarn = {"yarn": yarn_total(stock, "yarn"), "double": yarn_total(stock, "double")}
+        d["stock"] = [(label, url, *(yarn[name] if name in yarn else (total(stock, name), bale_bags if name == "bale" else None)))
                       for label, name in (
-            ("bale stock", "bale"), ("single yarn", None), ("double yarn", None),
+            ("bale stock", "bale"), ("single yarn", "yarn"), ("double yarn", "double"),
             ("cone stock", "Cone"), ("cone cover stock", "Cone Cover"), ("sack stock", "Sack"),
             ("production wastage (kg)", "wastage_production"), ("doubling wastage (kg)", "wastage_doubling"),
             ("conversion wastage (kg)", "wastage_conversion"))]
@@ -143,9 +145,10 @@ def dashboard(request):
                                                date__lte=today) \
             .aggregate(today=Sum("amount", filter=period), month=Sum("amount", filter=Q(date__gte=month)))
     if has_perm(user, "accounts"):
-        owing = [p for p in balances(today)[RECEIPT].values() if p.open_bills]
-        d["receivable"] = {"total": sum((p.balance for p in owing), ZERO), "parties": len(owing),
-                           "bills": sum(len(p.open_bills) for p in owing)}
+        # unpaid sales only: an advance we paid to a party is on Receivables, but not in this total
+        owing = [bills for p in balances(today)[RECEIPT].values() if (bills := [b for b in p.open_bills if not b.is_excess])]
+        d["receivable"] = {"total": sum((b.balance for bills in owing for b in bills), ZERO), "parties": len(owing),
+                           "bills": sum(len(bills) for bills in owing)}
     if request.GET.get("export"):
         return export(request.GET["export"], "Dashboard", ["Item", "Figure"], figures(d), f"{start:%d-%m-%Y} to {today:%d-%m-%Y}" if span else f"As on {today:%d-%m-%Y}")
     layout(d, user, ids)
@@ -196,7 +199,7 @@ def layout(d, user, ids):
         rows = {label: (label, url, value, bags) for label, url, value, bags in d["stock"]}
         name = lambda label: label.replace(" (kg)", "").replace(" stock", "").capitalize()
         d["stock_groups"] = [(title, color, [(name(label),) + rows[label][1:] for label in labels]) for title, color, labels in (
-            ("Raw material & yarn", "orange", ("bale stock", "single yarn", "double yarn")),
+            ("Raw material & yarn (kg)", "orange", ("bale stock", "single yarn", "double yarn")),
             ("Packing material", "amber", ("cone stock", "cone cover stock", "sack stock")),
             ("Wastage (kg)", "pink", ("production wastage (kg)", "doubling wastage (kg)", "conversion wastage (kg)")))]
 

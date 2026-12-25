@@ -20,6 +20,8 @@ class QualityEntry(models.Model):
     average_cv = models.DecimalField("Average CV%", max_digits=6, decimal_places=2,
                                      validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))])
 
+    remarks = models.CharField(max_length=250, blank=True)
+
     class Meta:
         db_table = "Quality"
         ordering = ["-date", "unit", "department", "-id"]

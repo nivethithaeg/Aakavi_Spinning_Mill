@@ -36,6 +36,14 @@ def need(request, module, level="view"):
         raise PermissionDenied(f"You do not have {level} access to {module}.")
 
 
+def history(obj):
+    """The audit rows of this record only. A number can be used again (after the data was moved to another database, say),
+    so what was logged before the record was added belongs to an older, deleted one."""
+    rows = AuditLog.objects.filter(model=obj._meta.label, object_id=str(obj.pk))
+    added = rows.filter(action="CREATE").order_by("-timestamp").values_list("timestamp", flat=True).first()
+    return (rows.filter(timestamp__gte=added) if added else rows).select_related("user")[:100]
+
+
 def _clean_name(text):
     return " ".join((text or "").split())
 
@@ -419,7 +427,7 @@ def doc_detail(request, key, pk):
         "links": dt.links(obj, request.user) if has_perm(request.user, dt.module, "edit") else [],
         "panels": obj.detail_panels(),
         "totals": obj.totals() if hasattr(obj, "totals") else None,
-        "audit": AuditLog.objects.filter(model=dt.model._meta.label, object_id=str(obj.pk)).select_related("user")[:100],
+        "audit": history(obj),
         "attachments": Attachment.objects.filter(content_type=ContentType.objects.get_for_model(dt.model), object_id=obj.pk),
         "ct": ContentType.objects.get_for_model(dt.model).pk,
         "can_edit": workflow.can_edit(request.user, obj),
@@ -701,7 +709,7 @@ def rec_detail(request, key, pk):
         "rt": rt, "obj": obj, "fields": fields, "actions": acts,
         "can_edit": _rec_can_edit(request, rt, obj), "can_delete": _rec_can_delete(request, rt, obj),
         "links": rt.links(obj, request.user), "inl_rows": inl_rows, "inl_cols": inl_cols, "panels": extra_panels,
-        "audit": AuditLog.objects.filter(model=rt.model._meta.label, object_id=str(obj.pk)).select_related("user")[:100],
+        "audit": history(obj),
         "attachments": Attachment.objects.filter(content_type=ContentType.objects.get_for_model(rt.model), object_id=obj.pk),
         "ct": ContentType.objects.get_for_model(rt.model).pk, "attach_kinds": Attachment.KIND_CHOICES,
     })

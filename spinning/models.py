@@ -31,6 +31,7 @@ class ProductionEntry(models.Model):
     spinning_kgs = models.DecimalField("Spinning Kgs", max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0"))])
     autoconer_kgs = models.DecimalField("Autoconer Kgs", max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0"))])
     bags = models.PositiveIntegerField("Bags")
+    remarks = models.CharField(max_length=250, blank=True)
 
     class Meta:
         db_table = "Production Entry"

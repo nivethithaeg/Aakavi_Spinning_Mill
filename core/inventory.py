@@ -1,22 +1,20 @@
 """Inventory stock of each unit. Nothing is typed in here: every figure follows from the entries of the other pages.
 
-Bale stock       = Purchase orders (Material payable) quantity, plus transfers in, less transfers out
+Bale stock       = Purchase orders (Material payable) quantity, plus transfers in, less transfers out and what was issued to
+                   conversion units
 Cone, Cone Cover, Sack = Purchase orders (Packaging material, that one) quantity, less what the Production entries bags
                    used: 40 cones, 40 cone covers and 1 sack a bag, plus / less transfers. The bags count only
                    for what that unit has purchased or received: without any sacks, for example, the sacks stay 0.
-Single yarn      = Production entries, by count: Autoconer kgs and bags; Conversion dispatches / received: received kgs
-                   and received bags, by count; and the Purchase orders of the category "Single yarn stock": quantity
-                   and bags. Sales are not taken off yet.
+Single yarn, Double yarn = every movement in and out by count, see core/stock.py: production, purchases, conversion and
+                   doubling received, less sales and what was issued to doubling
 Wastage          = Production wastage entries kgs, Doubling wastage and Conversion wastage received kgs,
                    each in its own column (wastage entries without a unit are left out)
 Other purchase categories (added on the Purchase page): a column each, the quantity of its Purchase orders
-Double yarn      = Doubling dispatches / received, by received count (the count when that is empty): received kgs
-                   and received bags; and the Purchase orders of the category "Double yarn stock": quantity and bags. Sales are not taken off yet.
 """
 from decimal import Decimal
 from urllib.parse import urlencode
 
-from django.db.models import Q, Sum
+from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
@@ -24,14 +22,16 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from conversion.models import ConversionRecord, ConversionWastage, PackagingMaterial
-from doubling.models import DoublingRecord, DoublingWastage
+from doubling.models import DoublingWastage
 from doubling.views import unit_no
 from purchase.models import PurchaseCategory, PurchaseOrder
 from spinning.models import ProductionEntry, WastageEntry
 from stock_transfer.models import Transfer, TransferCategory
 
 from .exports import export
+from .grouping import name_key
 from .models import Unit, has_perm
+from .stock import BALE, DOUBLE, KINDS, SINGLE, balances, movement_url, moves
 from .views import need, scope_ids
 
 ZERO = Decimal("0")
@@ -68,7 +68,7 @@ def stock_by_unit(unit_ids, as_of):
         return (totals(Transfer, "quantity", "to_unit", category=category, **match),
                 totals(Transfer, "quantity", "from_unit", category=category, **match))
 
-    def moves(unit, item, got, sent):
+    def transfer_parts(unit, item, got, sent):
         link = reverse("inventory_transfers") + "?" + urlencode({"unit": unit, "item": item, "as_of": as_of})
         return (("Transfer in", got.get(unit, 0), link + "&way=in"), ("Transfer out", -sent.get(unit, 0), link + "&way=out"))
 
@@ -77,8 +77,8 @@ def stock_by_unit(unit_ids, as_of):
         used = bags.get(u, 0) if u in bought or u in got else 0
         if not any(u in d for d in (bought, got, sent)):
             return Stock()
-        return Stock(("Purchased", bought.get(u, 0)), *moves(u, material, got, sent),
-                     (f"{used} bags × {each} =", -used * each))
+        return Stock(("Purchased", bought.get(u, 0)), *transfer_parts(u, material, got, sent),
+                     (f"{used} production bags × {each} =", -used * each))
 
     bales = totals(PurchaseOrder, "quantity", category="Material payable")
     packaging = {m: totals(PurchaseOrder, "quantity", category=PurchaseCategory.PACKAGING, packaging_material=m) for m in PER_BAG}
@@ -86,33 +86,13 @@ def stock_by_unit(unit_ids, as_of):
     bags = totals(ProductionEntry, "bags")
     wastage = {"wastage_production": totals(WastageEntry, "kgs"), "wastage_doubling": totals(DoublingWastage, "received_kgs"),
                "wastage_conversion": totals(ConversionWastage, "received_kgs")}
-    def add(stock, u, count, kgs, n):
-        got = stock.setdefault(u, {}).setdefault((count or "").strip() or "-", [ZERO, 0])
-        got[0] += kgs or 0
-        got[1] += n or 0
-
-    def bought_yarn(stock, category):
-        for u, count, kgs, n in (PurchaseOrder.objects.filter(category__name__iexact=category, date__lte=as_of, unit__pk__in=unit_ids)
-                                 .values_list("unit_id", "count", "quantity", "bag")):
-            add(stock, u, count, kgs, n)
-
-    yarn = {}       # unit -> {count: [kgs, bags]}
-    for u, count, kgs, n in (ProductionEntry.objects.filter(date__lte=as_of, unit__pk__in=unit_ids).order_by()
-                             .values_list("unit_id", "count_id").annotate(Sum("autoconer_kgs"), Sum("bags"))):
-        add(yarn, u, count, kgs, n)
-    for u, count, kgs, n in (ConversionRecord.objects.filter(Q(received_bags__gt=0) | Q(received_kgs__gt=0),
-                                                             date__lte=as_of, unit__pk__in=unit_ids)
-                             .values_list("unit_id", "count", "received_kgs", "received_bags")):
-        add(yarn, u, count, kgs, n)
-    bought_yarn(yarn, PurchaseCategory.SINGLE_YARN)
-    yarn = {u: [(c, *v) for c, v in sorted(counts.items())] for u, counts in yarn.items()}
-    double = {}     # unit -> {count: [kgs, bags]}
-    for u, count, received_count, kgs, n in (DoublingRecord.objects.filter(Q(received_bags__gt=0) | Q(received_kgs__gt=0),
-                                                                           date__lte=as_of, unit__pk__in=unit_ids)
-                                             .values_list("unit_id", "count", "received_count", "received_kgs", "received_bags")):
-        add(double, u, received_count or count, kgs, n)
-    bought_yarn(double, PurchaseCategory.DOUBLE_YARN)
-    double = {u: [(c, *v) for c, v in sorted(counts.items())] for u, counts in double.items()}
+    yarn = {SINGLE: {}, DOUBLE: {}}       # kind -> unit -> [(count, kgs, bags)]; the count is NO_COUNT when it was left empty
+    codes = list(Unit.objects.filter(pk__in=unit_ids).values_list("code", flat=True))
+    for (u, kind, _), (count, kgs, n) in sorted(balances(moves(codes, as_of)).items()):
+        if kind != BALE:
+            yarn[kind].setdefault(u, []).append((count, kgs, n))
+    issued = totals(ConversionRecord, "issued_kgs")
+    single, double = yarn[SINGLE], yarn[DOUBLE]
     bale_in, bale_out = transfers(BALES)
     others = other_categories()
     bought = {c: totals(PurchaseOrder, "quantity", category=c) for c in others}
@@ -122,9 +102,10 @@ def stock_by_unit(unit_ids, as_of):
         return {**parts, "wastage": Stock(*((WASTAGE[k], s.value) for k, s in parts.items()))}
 
     return [(u, {
-        "bale": Stock(("Purchased", bales.get(u, 0)), *moves(u, BALES, bale_in, bale_out)),
+        "bale": Stock(("Purchased", bales.get(u, 0)), *transfer_parts(u, BALES, bale_in, bale_out),
+                      ("Issued to conversion", -issued.get(u, 0), movement_url(u, BALE, as_of=as_of))),
         **{m: packing(u, m, each) for m, each in PER_BAG.items()},
-        "yarn": yarn.get(u, []), "yarn_bags": sum(n for *_, n in yarn.get(u, [])),
+        "code": u, "yarn": single.get(u, []), "yarn_bags": sum(n for *_, n in single.get(u, [])),
         "double": double.get(u, []), "double_bags": sum(n for *_, n in double.get(u, [])),
         "bought": [Stock(("Purchased", bought[c].get(u, 0))) for c in others],
         **wastes(u),
@@ -134,6 +115,12 @@ def stock_by_unit(unit_ids, as_of):
 def total(rows, name):
     """Of all the units, for the dashboard."""
     return sum((stock[name].value for _, stock in rows), ZERO)
+
+
+def yarn_total(rows, name):
+    """(kgs, bags) of single yarn ("yarn") or double yarn ("double") of all the units, for the dashboard."""
+    lines = [line for _, stock in rows for line in stock[name]]
+    return sum((kgs for _, kgs, _ in lines), ZERO), sum(n for *_, n in lines)
 
 
 def _as_of(request):
@@ -175,3 +162,64 @@ def inventory(request):
         "title": "Inventory stock", "as_of": as_of, "materials": list(PER_BAG), "wastage_labels": list(WASTAGE.values()),
         "others": other_categories(),
         "rows": [(unit_no(u), s, [s[m] for m in PER_BAG], [s[k] for k in WASTAGE], s["bought"]) for u, s in rows]})
+
+
+def stock_movement(request):
+    """Every movement of yarn and bales, in and out, with the balance after each one (core.stock)."""
+    need(request, "inventory")
+    g, as_of = request.GET, _as_of(request)
+    units = dict(Unit.objects.filter(pk__in=scope_ids(request), active=True).order_by("code").values_list("code", "name"))
+    chosen = [g["unit"]] if g.get("unit") in units else list(units)
+    kind = g.get("kind") if g.get("kind") in KINDS else ""
+    found = [m for m in moves(chosen, as_of) if kind in ("", m.kind)]
+    counts = {}
+    for m in found:
+        if m.count:
+            counts.setdefault(name_key(m.count), m.count)
+    count = name_key(g.get("count", ""))
+    if count:
+        found = [m for m in found if name_key(m.count) == count]
+    found.sort(key=lambda m: (m.unit, list(KINDS).index(m.kind), name_key(m.count)))       # keeps the date order inside
+    rows, links, classes, sections, last, kgs, bags = [], [], [], [], None, ZERO, 0
+    can = {}
+    for m in found:
+        key = (m.unit, m.kind, name_key(m.count))
+        if key != last:
+            closing = balances([x for x in found if (x.unit, x.kind, name_key(x.count)) == key])[key]
+            sections.append((len(rows), f"Unit {unit_no(m.unit)} · {KINDS[m.kind]} {m.count}".rstrip()
+                             + f" · balance {closing[1].normalize():,f} kgs, {closing[2]:,} {'bales' if m.kind == BALE else 'bags'}"))
+            last, kgs, bags = key, ZERO, 0
+        kgs, bags = kgs + m.kgs, bags + m.bags
+        rows.append([m.date, m.entry, m.party, m.ref, m.kgs if m.kgs > 0 else "", -m.kgs if m.kgs < 0 else "", kgs,
+                     m.bags if m.bags > 0 else "", -m.bags if m.bags < 0 else "", bags])
+        if m.module not in can:
+            can[m.module] = has_perm(request.user, m.module, "edit")
+        links.append({1: reverse(m.url, args=[m.pk])} if can[m.module] else {})
+        classes.append("")
+    columns = ["Date", "Entry", "Name", "Reference", "In Kgs", "Out Kgs", "Balance Kgs", "In Bags", "Out Bags", "Balance Bags"]
+    subtitle = f"Up to {as_of:%d-%m-%Y}"
+    heads = dict(sections)
+    if g.get("export"):
+        lines = []
+        for i, row in enumerate(rows):
+            if i in heads:
+                lines.append([heads[i]] + [""] * (len(columns) - 1))
+            lines.append(row)
+        return export(g["export"], "Stock movement", columns, lines, subtitle)
+    table = []
+    for i, (row, link) in enumerate(zip(rows, links)):
+        if i in heads:
+            table.append(("section", [(heads[i], "")]))
+        table.append(("", [(v, link.get(k, "")) for k, v in enumerate(row)]))
+    return render(request, "reports/report.html", {
+        "title": "Stock movement", "subtitle": subtitle, "head_top": [(c, 1, 1) for c in columns], "head_sub": [], "table_rows": table,
+        "data": {"columns": columns, "rows": rows, "notes":
+                 "What came in and what went out of each yarn count and of the bales, with the balance after each entry. In: "
+                 "production, conversion and doubling received, purchases. Out: sales, yarn issued to doubling, bales issued to "
+                 "conversion. For bales, Bags is the number of bales. A balance below 0 means an entry that brought the stock in "
+                 "is missing, or a unit or count is wrong. Click an entry to correct it."},
+        "filters": [dict(name="unit", label="Unit", type="select", value=g.get("unit", ""), options=[(u, unit_no(u)) for u in units]),
+                    dict(name="kind", label="Stock", type="select", value=kind, options=list(KINDS.items())),
+                    dict(name="count", label="Count", type="select", value=counts.get(count, g.get("count", "")),
+                         options=[(c, c) for c in sorted(counts.values())]),
+                    dict(name="as_of", label="As on", type="date", value=as_of.isoformat())]})

@@ -13,6 +13,8 @@ class TransferCategory(models.Model):
     """Dropdown choices for a transfer. Users add more with "+ Add" on the form."""
 
     PACKAGING = "Packaging material stock"
+    SINGLE_YARN, DOUBLE_YARN = "Single yarn stock", "Double yarn stock"     # moved by count
+    YARN = (SINGLE_YARN, DOUBLE_YARN)
 
     name = models.CharField(max_length=60, unique=True)
 
@@ -39,6 +41,9 @@ class Transfer(models.Model):
     packaging_material = models.CharField("Packaging Material", max_length=20, blank=True,
                                           choices=[(m, m) for m in PackagingMaterial.PER_BAG])
     quantity = models.DecimalField(max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0.01"))])
+    # the yarn count and its bags; only for the single and double yarn categories. Empty in transfers entered before.
+    count = models.CharField("Count", max_length=60, blank=True)
+    bags = models.PositiveIntegerField("Bags", default=0, blank=True)
     reason = models.CharField(max_length=250, blank=True)
 
     class Meta:
@@ -56,5 +61,10 @@ class Transfer(models.Model):
             self.packaging_material = ""
         elif self.category_id and not self.packaging_material:
             errors["packaging_material"] = "Choose Cone, Cone Cover or Sack."
+        if self.category_id not in TransferCategory.YARN:
+            self.count, self.bags = "", 0
+        elif not (self.count or "").strip():
+            errors["count"] = "Choose the count of the yarn."
+        self.bags = self.bags or 0
         if errors:
             raise ValidationError(errors)

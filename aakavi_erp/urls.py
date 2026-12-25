@@ -7,9 +7,9 @@ from django.views.static import serve
 
 from conversion import views as conversion
 from core import alerts, logins, views as cv
-from core.activity import activity_log
+from core.activity import activity_log, restore_entry
 from core.dashboard import dashboard
-from core.inventory import inventory, inventory_transfers
+from core.inventory import inventory, inventory_transfers, stock_movement
 from core.masters import MASTERS, master_history
 from core.names import name_add
 from costing import views as costing
@@ -69,6 +69,7 @@ urlpatterns = [
 
     path("inventory/", inventory, name="inventory"),
     path("inventory/transfers/", inventory_transfers, name="inventory_transfers"),
+    path("stock-movement/", stock_movement, name="stock_movement"),
 
     path("quality/", quality.quality_list, name="quality_list"),
     path("quality/new/", quality.quality_form, name="quality_new"),
@@ -111,6 +112,7 @@ urlpatterns = [
     *[path(f"masters/{key}/", master_history, {"key": key}, name=f"master_{key}") for key in MASTERS],
 
     path("activity-log/", activity_log, name="activity_log"),
+    path("activity-log/<int:pk>/restore/", restore_entry, name="restore_entry"),
     path("logins/", logins.login_list, name="login_list"),
     path("logins/<int:pk>/", logins.login_change, name="login_change"),
     path("names/add/", name_add, name="name_add"),

@@ -5,6 +5,7 @@ from django.forms import modelform_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
 from core.grouping import by_name, grouped_page, only_name
@@ -64,8 +65,9 @@ def purchase_form(request, pk=None):
     form.fields["count"].help_text = "Needed for the categories Single yarn stock and Double yarn stock"
     form.fields["unit"].queryset = my_units(request)
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and stock.allowed(request, form):
         rec = form.save()
+        stock.saved(request, form, rec)
         messages.success(request, f"Saved: {rec}. Total payment Rs {rec.total_payment:,.2f}.")
         return redirect("purchase_list")
     return render(request, "purchase/form.html", {"form": form, "title": f"{'Edit' if pk else 'New'} Purchase Order"})
@@ -78,8 +80,11 @@ def purchase_delete(request, pk):
         raise PermissionDenied("Only the owner or administrator can delete.")
     rec = get_object_or_404(records(request), pk=pk)
     label = str(rec)
+    short = stock.after_delete(rec)
     rec.delete()
     messages.success(request, f"Deleted: {label}.")
+    for text in short:
+        messages.warning(request, text)
     return redirect("purchase_list")
 
 

@@ -67,6 +67,7 @@ class DoublingRecord(JobWorkRecord):
 
     def clean(self):
         self.issued_kgs = self.issued_kgs or Decimal("0")
+        self.issued_bags, self.received_bags = self.issued_bags or 0, self.received_bags or 0      # emptied on the form
         self.received_kgs = self.received_kgs or Decimal("0")
 
 

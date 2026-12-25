@@ -15,7 +15,7 @@
 </div></form>
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
   <thead><tr><th>Date</th><th>From</th><th>To</th><th>Category</th><th class="num">Quantity</th><th>Reason</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.from_no }}</td><td>{{ o.to_no }}</td><td>{{ o.category_id }}{% if o.packaging_material %}<div class="small text-muted">{{ o.packaging_material }}</div>{% endif %}</td><td class="num">{{ o.quantity|num }}</td><td>{{ o.reason }}</td>
+  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.from_no }}</td><td>{{ o.to_no }}</td><td>{{ o.category_id }}{% if o.packaging_material %}<div class="small text-muted">{{ o.packaging_material }}</div>{% endif %}{% if o.count %}<div class="small text-muted">{{ o.count }}{% if o.bags %} · {{ o.bags }} bags{% endif %}</div>{% endif %}</td><td class="num">{{ o.quantity|num }}</td><td>{{ o.reason }}</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'transfer_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'transfer_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}

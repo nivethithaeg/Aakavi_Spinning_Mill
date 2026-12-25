@@ -102,14 +102,14 @@ def quality_list(request):
     if days:
         rows = _averaged(rows)
         if g.get("export"):
-            return export(g["export"], "Yesterday's Work - Quality", ["Unit", "Department", "Entries", "Average Hank", "Average CV%"],
+            return export(g["export"], "Quality report", ["Unit", "Department", "Entries", "Average Hank", "Average CV%"],
                           [[unit_no(o.unit_id), o.department, o.entries, o.average_hank, o.average_cv] for o in rows], period)
     if g.get("export"):
-        return export(g["export"], "Yesterday's Work - Quality", ["Unit", "Date", "Department", "Average Hank", "Average CV%"],
-                      [[unit_no(o.unit_id), o.date, o.department, o.average_hank, o.average_cv] for o in rows], period)
+        return export(g["export"], "Quality report", ["Unit", "Date", "Department", "Average Hank", "Average CV%", "Remarks"],
+                      [[unit_no(o.unit_id), o.date, o.department, o.average_hank, o.average_cv, o.remarks] for o in rows], period)
     units = [dict(no=unit_no(u.code), rows=[o for o in rows if o.unit_id == u.code]) for u in my_units(request)]
     return render(request, "daily_quality/list.html", {
-        "title": "Yesterday's Work", "day": day, "charts": _cv_charts(units, g.get("department")), "is_yesterday": day == yesterday(), "departments": DEPARTMENTS,
+        "title": "Quality report", "day": day, "charts": _cv_charts(units, g.get("department")), "is_yesterday": day == yesterday(), "departments": DEPARTMENTS,
         "ranged": ranged, "days": days, "date_from": date_from, "date_to": date_to, "period": period,
         "units": units,
         "can_edit": has_perm(request.user, "quality", "edit"), "can_delete": full_control(request.user),
@@ -119,7 +119,7 @@ def quality_list(request):
 def quality_form(request, pk=None):
     need(request, "quality", "edit")
     obj = get_object_or_404(records(request), pk=pk) if pk else QualityEntry(date=yesterday())
-    Form = modelform_factory(QualityEntry, fields=["date", "unit", "department", "average_hank", "average_cv"],
+    Form = modelform_factory(QualityEntry, fields=["date", "unit", "department", "average_hank", "average_cv", "remarks"],
                              formfield_callback=formfield_callback)
     form = style(Form(request.POST or None, instance=obj))
     form.fields["unit"].queryset = my_units(request)

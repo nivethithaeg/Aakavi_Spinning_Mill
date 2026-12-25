@@ -6,14 +6,18 @@ Only users with the Audit Log module (Owner and Admin) open it. The rows come fr
 import datetime
 
 from django.apps import apps
+from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.shortcuts import render
+from django.db import DatabaseError, transaction
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .exports import export
-from .models import AuditLog
+from .models import AuditLog, audit, full_control
 from .views import need
 
 # action code -> (label, Bootstrap colour)
@@ -24,7 +28,13 @@ ACTIONS = {
     "CREATE": ("Added", "primary"),
     "UPDATE": ("Edited", "warning"),
     "DELETE": ("Deleted", "danger"),
+    "RESTORE": ("Restored", "success"),
+    "OVERRIDE": ("Saved with a reason", "warning"),
 }
+# deleted entries of these apps can be brought back; the lines of an entry come back with it
+RESTORABLE_APPS = {"sales", "purchase", "spinning", "stock_transfer", "doubling", "conversion", "expenses", "daily_quality",
+                   "machine_maintenance"}
+LINES = {"machine_maintenance.MaintenanceEntry": ("machine_maintenance.MaintenanceLine", "entry")}
 GROUPS = {  # filter choice -> action codes
     "login": ("LOGIN", "LOGOUT", "LOGIN_FAILED"),
     "CREATE": ("CREATE",), "UPDATE": ("UPDATE",), "DELETE": ("DELETE",),
@@ -72,6 +82,63 @@ def _date(text):
         return None
 
 
+def _restorable(entry):
+    """A deleted entry whose number is free: not restored already."""
+    if entry.action != "DELETE" or entry.model.split(".")[0] not in RESTORABLE_APPS or entry.model in [m for m, _ in LINES.values()]:
+        return False
+    try:
+        return not apps.get_model(entry.model)._base_manager.filter(pk=entry.object_id).exists()
+    except (LookupError, ValueError):
+        return False
+
+
+def _bring_back(entry):
+    """Saves the deleted entry again exactly as it was, under its old number (raw: nothing is calculated again)."""
+    model = apps.get_model(entry.model)
+    values = {}
+    for f in model._meta.concrete_fields:
+        if f.name in entry.changes:
+            values[f.attname] = f.to_python(entry.changes[f.name]) if not f.is_relation else entry.changes[f.name]
+        elif getattr(f, "auto_now", False):
+            values[f.attname] = timezone.now()
+    obj = model(**values)
+    obj.save_base(raw=True, force_insert=True)
+    return obj
+
+
+@require_POST
+def restore_entry(request, pk):
+    """Brings a deleted entry back from the Activity log. Administrator only."""
+    need(request, "audit")
+    if not full_control(request.user):
+        raise PermissionDenied("Only the administrator can restore.")
+    entry = get_object_or_404(AuditLog, pk=pk)
+    back = request.META.get("HTTP_REFERER") or "/activity-log/"
+    if not _restorable(entry):
+        messages.error(request, "This entry cannot be restored: it is already back, or its number is used again.")
+        return redirect(back)
+    from . import stock
+    try:
+        with transaction.atomic():
+            obj = _bring_back(entry)
+            line_model, parent = LINES.get(entry.model, (None, None))
+            if line_model:      # deleted together with the entry, in the same request
+                around = datetime.timedelta(seconds=30)
+                for line in AuditLog.objects.filter(action="DELETE", model=line_model, timestamp__gte=entry.timestamp - around,
+                                                    timestamp__lte=entry.timestamp + around).order_by("pk"):
+                    if str(line.changes.get(parent)) == entry.object_id:
+                        _bring_back(line)
+            audit(request.user, "RESTORE", obj, note=f"Deleted on {timezone.localtime(entry.timestamp):%d-%m-%Y %H:%M}")
+    except (DatabaseError, ValidationError, TypeError):
+        messages.error(request, f"{entry.object_repr} could not be restored: something it needs (a name, count or category) "
+                                "was deleted too, or its number is used by another entry.")
+        return redirect(back)
+    messages.success(request, f"Restored and saved: {obj}.")
+    for text in stock.duplicates(obj):
+        messages.warning(request, text)
+    return redirect(back)
+
+
 def activity_log(request):
     need(request, "audit")
     g = request.GET
@@ -92,13 +159,15 @@ def activity_log(request):
         qs = qs.filter(Q(object_repr__icontains=q) | Q(note__icontains=q) | Q(model__icontains=q)
                        | Q(user__username__icontains=q) | Q(user__first_name__icontains=q))
 
+    can_restore = full_control(request.user)
+
     def row(e):
         what, fields = _model_info(e.model)
         label, colour = ACTIONS.get(e.action, (e.action.replace("_", " ").capitalize(), "info"))
         user = e.user.get_full_name() or e.user.get_username() if e.user else ("-" if e.action == "LOGIN_FAILED" else "System")
         role = getattr(getattr(e.user, "profile", None), "get_role_display", lambda: "")() if e.user else ""
         is_login = e.action in GROUPS["login"]
-        return {"time": timezone.localtime(e.timestamp), "user": user, "role": role, "action": label, "colour": colour,
+        return {"pk": e.pk, "can_restore": can_restore and _restorable(e), "time": timezone.localtime(e.timestamp), "user": user, "role": role, "action": label, "colour": colour,
                 "what": "" if is_login else what,
                 "item": f"User name typed: {e.object_repr}" if e.action == "LOGIN_FAILED" else ("" if is_login else e.object_repr),
                 "details": [] if is_login else _details(e, fields), "note": e.note}

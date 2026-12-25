@@ -8,7 +8,7 @@ from django.dispatch import receiver
 from .middleware import get_current_reason, get_current_user
 
 AUDITED_APPS = {
-    "core", "sales", "purchase", "spinning", "stock_transfer", "doubling", "masters", "inventory", "expenses", "production", "jobwork", "conversion", "costing",
+    "core", "sales", "purchase", "spinning", "stock_transfer", "doubling", "masters", "inventory", "expenses", "daily_quality", "machine_maintenance", "production", "jobwork", "conversion", "costing",
     "transfers", "hr", "trade", "quality", "maintenance", "auth",
 }
 SKIP_MODELS = {"AuditLog", "StockMove", "LedgerEntry", "DocSequence", "Session"}

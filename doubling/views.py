@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
+from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
 from core.grouping import by_name, grouped_page, only_name
@@ -147,8 +148,9 @@ def jobwork_form(request, page, pk=None):
     form = name_dropdown(count_dropdown(style(Form(request.POST or None, instance=obj)), *page.counts), "name")
     form.fields["unit"].queryset = my_units(request)
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and stock.allowed(request, form):
         rec = form.save()
+        stock.saved(request, form, rec)
         messages.success(request, f"Saved: {rec}. Pending {rec.pending_kgs.normalize():f} kgs, payment Rs {rec.payment:,.2f}.")
         return redirect(page.list_url)
     return render(request, "doubling/form.html", {"form": form, "list_url": page.list_url, "count_add": page.count_add,
@@ -162,8 +164,11 @@ def jobwork_delete(request, page, pk):
         raise PermissionDenied("Only the owner or administrator can delete.")
     rec = get_object_or_404(records(request, page), pk=pk)
     label = str(rec)
+    short = stock.after_delete(rec)
     rec.delete()
     messages.success(request, f"Deleted: {label}.")
+    for text in short:
+        messages.warning(request, text)
     return redirect(page.list_url)
 
 

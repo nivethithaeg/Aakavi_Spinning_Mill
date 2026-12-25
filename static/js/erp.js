@@ -125,7 +125,8 @@ window.ERPChart = {
   }
 };
 
-// Motion on every page: blocks rise in turn, tile figures count up, table rows fade in, charts draw in.
+// Motion on every page: blocks rise in turn, table rows fade in, charts draw in.
+// Figures are never animated: a print or screenshot taken at any moment shows the real amounts.
 // Nothing moves when the system is set to reduce motion, and printing shows the finished page.
 window.ERPMotion = {
   still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -151,24 +152,6 @@ window.ERPMotion = {
       clearTimeout(el._drawn); el._drawn = setTimeout(() => el.classList.remove("drawing"), 2600);
     });
   },
-  countUp(el) {
-    const node = Array.prototype.find.call(el.childNodes, n => n.nodeType === 3 && /\d/.test(n.nodeValue));
-    if (!node) return;
-    const text = node.nodeValue.trim();
-    if (!/^-?[\d,]+(\.\d+)?$/.test(text)) return;          // only plain figures, not dates or words
-    const target = parseFloat(text.replace(/,/g, ""));
-    if (!target) return;
-    const places = (text.split(".")[1] || "").length, ms = 1100, lead = node.nodeValue.match(/^\s*/)[0];
-    let t0 = null;
-    const frame = t => {
-      t0 = t0 || t;
-      const k = Math.min(1, (t - t0) / ms), eased = 1 - Math.pow(1 - k, 3);
-      node.nodeValue = k < 1 ? lead + (target * eased).toLocaleString("en-US", {minimumFractionDigits: places, maximumFractionDigits: places}) : lead + text;
-      if (k < 1) requestAnimationFrame(frame);
-    };
-    node.nodeValue = lead + "0";
-    requestAnimationFrame(frame);
-  },
   run() {
     if (this.still) return;
     const main = document.querySelector(".erp-main");
@@ -186,11 +169,8 @@ window.ERPMotion = {
     });
     main.querySelectorAll(".dash-rows").forEach(list => Array.prototype.forEach.call(list.children, (row, n) => row.style.setProperty("--r", Math.min(n, 12))));
     // blocks on screen rise in turn now; the rest wait until they are scrolled to, then rise in turn
-    const counted = new WeakSet();
     const show = (list) => list.forEach((el, n) => {
       el.classList.remove("motion-wait"); el.style.setProperty("--i", Math.min(n, 14)); el.classList.add("motion-in");
-      el.querySelectorAll(".tile .value, .dash-units .day-total b:last-child, .table tr.total td.num, .count-up").forEach(v => { if (!counted.has(v)) { counted.add(v); this.countUp(v); } });
-      if (el.matches(".tile")) el.querySelectorAll(".value").forEach(v => { if (!counted.has(v)) { counted.add(v); this.countUp(v); } });
     });
     if (!("IntersectionObserver" in window)) return show(blocks);
     blocks.forEach(el => el.classList.add("motion-wait"));
@@ -325,11 +305,17 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
     part("box").classList.toggle("d-none");
     part("name").focus();
   });
+  function say(text, good) {
+    part("error").textContent = text;
+    part("error").classList.toggle("text-danger", !good);
+    part("error").classList.toggle("text-success", !!good);
+  }
   function add() {
+    if (!part("name").value.trim()) return say("Type the name first.");
     var body = new FormData();
     body.append("name", part("name").value);
     body.append("csrfmiddlewaretoken", document.querySelector("main [name=csrfmiddlewaretoken]").value);
-    part("error").textContent = "";
+    say("");
     fetch(box.dataset.addUrl, { method: "POST", body: body, credentials: "same-origin" })
       .then(function (r) { return r.json().then(function (d) { return r.ok ? d : Promise.reject(d); }); })
       .then(function (d) {
@@ -338,15 +324,16 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
         select.dispatchEvent(new Event("change", { bubbles: true }));
         part("name").value = "";
         part("box").classList.add("d-none");
+        say(d.existing ? '"' + d.name + '" is already in the list. Selected.' : '"' + d.name + '" added and selected.', true);
       })
-      .catch(function (d) { part("error").textContent = (d && d.error) || "Could not add it. Try again."; });
+      .catch(function (d) { say((d && d.error) || "Could not add it. Try again."); });
   }
   part("save").addEventListener("click", add);
   // Edit (rename) and Delete beside the dropdown, for owner / admin. Both ask a reason.
   function chosen(what) {
     var opt = select.options[select.selectedIndex];
-    part("error").textContent = "";
-    if (!opt || !opt.value) { part("error").textContent = "Choose the one to " + what + " first."; return null; }
+    say("");
+    if (!opt || !opt.value) { say("Choose the one to " + what + " first."); return null; }
     return opt;
   }
   function send(fields) {
@@ -409,7 +396,7 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
     var b = (balances[name.value] || {})[on.value];
     hint.textContent = !name.value ? "" : b
       ? "Balance to " + (on.value === "Receipt" ? "receive" : "pay") + ": " + rs(b.total) + ". First bill " + b.bill + ": " + rs(b.first)
-      : "No bill pending for this name. The amount will be " + (on.value === "Receipt" ? "added to Payable." : "added to Receivable.");
+      : "No bill pending for this name. The amount is " + (on.value === "Receipt" ? "an advance received, shown on Payable." : "an advance paid, shown on Receivable.");
   }
   document.querySelectorAll("[name=entry_type]").forEach(function (r) {
     r.addEventListener("change", function () { show(); document.getElementById("id_amount").focus(); });
@@ -645,3 +632,21 @@ document.querySelectorAll(".report-table").forEach(function (table) {
   });
   table.addEventListener("mouseleave", function () { table._g = null; table.querySelectorAll("tr.g-hover").forEach(function (r) { r.classList.remove("g-hover"); }); });
 });
+
+// Sales Record: the Mode is needed only for a Paid sale.
+(function () {
+  var status = document.getElementById("id_payment_terms_status"), mode = document.getElementById("id_mode");
+  if (!status || !mode) return;
+  function sync() { mode.required = status.value === "Paid"; }
+  status.addEventListener("change", sync);
+  sync();
+})();
+
+// A number below its minimum: say so with the name of the field instead of the browser's general text.
+document.addEventListener("invalid", function (e) {
+  var el = e.target;
+  if (!el.dataset || !el.dataset.minText) return;
+  el.setCustomValidity("");
+  if (el.validity.rangeUnderflow) el.setCustomValidity(el.dataset.minText);
+}, true);
+document.addEventListener("input", function (e) { if (e.target.dataset && e.target.dataset.minText) e.target.setCustomValidity(""); }, true);

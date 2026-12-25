@@ -5,7 +5,7 @@
 <div class="page-head dash-head">
   <div>
     <h1>Mill at a glance</h1>
-    <div class="page-sub">Group dashboard · {% if span %}{{ start|num }} to {% elif chosen %}as on {% endif %}{{ today|num }} · all units{% if chosen %} · <a href="?" class="no-print">Back to today</a>{% endif %}</div>
+    <div class="page-sub">Group dashboard · {% if span %}{{ start|num }} to {% elif chosen %}as on {% endif %}{{ today|num }} · all units{% if not chosen %} · production shows yesterday{% endif %}{% if chosen %} · <a href="?" class="no-print">Back to today</a>{% endif %}</div>
   </div>
   <div class="dash-controls no-print">
     <nav class="dash-seg" aria-label="Quick period">
@@ -13,9 +13,9 @@
     </nav>
     <form method="get" class="dash-range" id="dayPick">
       <label for="fromInput">From</label>
-      <input type="date" class="form-control form-control-sm" id="fromInput" name="date_from" value="{{ first|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="From date: the whole dashboard shows these dates">
+      <input type="date" class="form-control form-control-sm" id="fromInput" name="date_from" value="{% if chosen %}{{ first|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" max="{{ real_today|date:'Y-m-d' }}" title="From date: the whole dashboard shows these dates">
       <label for="toInput">To</label>
-      <input type="date" class="form-control form-control-sm" id="toInput" name="date_to" value="{{ day|date:'Y-m-d' }}" max="{{ real_today|date:'Y-m-d' }}" title="To date: stock is as on this date">
+      <input type="date" class="form-control form-control-sm" id="toInput" name="date_to" value="{% if chosen %}{{ day|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" max="{{ real_today|date:'Y-m-d' }}" title="To date: stock is as on this date">
     </form>
     {% include "core/_export.html" %}
   </div>
@@ -126,7 +126,7 @@
       <h3><span class="dot"></span>{{ title }}</h3>
       {% for label, url, value, bags in items %}
       {% if value is None %}<div class="tile-row"><span class="grow">{{ label }}</span><span class="na" title="Source not set yet">Not set up</span></div>
-      {% else %}<a class="tile-row"{% if url %} href="{{ url }}?as_of={{ today|date:'Y-m-d' }}"{% endif %}><span class="grow">{{ label }}</span><b>{{ value|num:0 }}</b>{% if bags is not None %}<span class="bags">{{ bags|num:0 }} bags</span>{% endif %}</a>{% endif %}
+      {% else %}<a class="tile-row"{% if url %} href="{{ url }}?as_of={{ today|date:'Y-m-d' }}"{% endif %}><span class="grow">{{ label }}</span><b{% if value|neg %} class="text-danger"{% endif %}>{{ value|num:0 }}</b>{% if bags is not None %}<span class="bags">{{ bags|num:0 }} bags</span>{% endif %}</a>{% endif %}
       {% endfor %}
     </div>
     {% endfor %}

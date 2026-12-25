@@ -13,15 +13,15 @@
     <tr><th>Count</th><th class="num">Bag</th>{% for m in materials %}<th class="num">{{ m }}</th>{% endfor %}<th>Count</th><th class="num">Bag</th>{% for w in wastage_labels %}<th class="num">{{ w|cut:" wastage" }}</th>{% endfor %}{% for c in others %}<th class="num">{{ c }}</th>{% endfor %}</tr></thead><tbody>
   {% for unit, s, packaging, wastes, bought in rows %}<tr><td>{{ unit }}</td>
     <td class="num">{% include "reports/_stock.html" with stock=s.bale %}</td>
-    <td>{% for count, kgs, bags in s.yarn %}<div class="text-nowrap">{{ count }} <span class="small text-muted">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
-    <td class="num">{% for count, kgs, bags in s.yarn %}<div>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.yarn|length > 1 %}<div class="fw-semibold border-top">{{ s.yarn_bags|num:0 }}</div>{% endif %}</td>
+    <td>{% for count, kgs, bags in s.yarn %}<div class="text-nowrap"><a href="{% url 'stock_movement' %}?unit={{ s.code }}&amp;kind=single&amp;count={{ count|urlencode }}&amp;as_of={{ as_of|date:'Y-m-d' }}" title="See what came in and went out">{{ count }}</a>: <span class="small {% if kgs|neg %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
+    <td class="num">{% for count, kgs, bags in s.yarn %}<div{% if bags|neg %} class="text-danger fw-bold"{% endif %}>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.yarn|length > 1 %}<div class="fw-semibold border-top">{{ s.yarn_bags|num:0 }}</div>{% endif %}</td>
     {% for p in packaging %}<td class="num">{% include "reports/_stock.html" with stock=p %}</td>{% endfor %}
-    <td>{% for count, kgs, bags in s.double %}<div class="text-nowrap">{{ count }} <span class="small text-muted">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
-    <td class="num">{% for count, kgs, bags in s.double %}<div>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.double|length > 1 %}<div class="fw-semibold border-top">{{ s.double_bags|num:0 }}</div>{% endif %}</td>
+    <td>{% for count, kgs, bags in s.double %}<div class="text-nowrap"><a href="{% url 'stock_movement' %}?unit={{ s.code }}&amp;kind=double&amp;count={{ count|urlencode }}&amp;as_of={{ as_of|date:'Y-m-d' }}" title="See what came in and went out">{{ count }}</a>: <span class="small {% if kgs|neg %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
+    <td class="num">{% for count, kgs, bags in s.double %}<div{% if bags|neg %} class="text-danger fw-bold"{% endif %}>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.double|length > 1 %}<div class="fw-semibold border-top">{{ s.double_bags|num:0 }}</div>{% endif %}</td>
     {% for w in wastes %}<td class="num">{% include "reports/_stock.html" with stock=w %}</td>{% endfor %}
     {% for b in bought %}<td class="num">{% include "reports/_stock.html" with stock=b %}</td>{% endfor %}</tr>
   {% empty %}<tr><td colspan="{{ others|length|add:13 }}" class="text-center text-muted py-4">No units.</td></tr>{% endfor %}
   </tbody></table></div></div>
-<p class="small text-muted mt-2">1 bag uses 40 cones, 40 cone covers and 1 sack.</p>
+<p class="small text-muted mt-2">1 bag uses 40 cones, 40 cone covers and 1 sack. Only the bags of the Production entries are counted for these; the yarn bags also include purchases, conversion, doubling and sales. Sales and yarn issued to doubling are taken off the yarn stock. Click a count to see its movements.</p>
 <div class="modal fade no-print" id="stockDetail" tabindex="-1" aria-label="Transfer details"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"></div></div></div>
 {% endblock %}

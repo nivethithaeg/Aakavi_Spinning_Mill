@@ -36,6 +36,8 @@ class MaintenanceLine(models.Model):
     category = models.CharField(max_length=10, choices=_choices(CATEGORIES))
     status = models.CharField(max_length=10, choices=_choices(STATUSES), default="Pending")
 
+    remarks = models.CharField("Description / remarks", max_length=250, blank=True)
+
     class Meta:
         db_table = "Maintenance Machine"
         ordering = ["id"]

@@ -7,10 +7,12 @@ from django.db.models.functions import TruncDay, TruncMonth
 from django.forms import modelform_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
+from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
 from core.grouping import by_name, grouped_page, name_key, only_name
@@ -138,9 +140,12 @@ def sales_form(request, pk=None):
     units = Q(pk__in=user_unit_ids(request.user), active=True)
     form.fields["unit"].queryset = Unit.objects.filter(units | Q(code=obj.unit_id) if obj else units).order_by("code")
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    form.fields["mode"].required = True
-    if request.method == "POST" and form.is_valid():
+    form.fields["mode"].help_text = "Not needed while the sale is Unpaid"
+    if obj and request.method == "GET" and request.GET.get("paid"):        # Mark paid on a sale without a mode
+        form.initial["payment_terms_status"] = SalesRecord.PAID
+    if request.method == "POST" and form.is_valid() and stock.allowed(request, form):
         rec = form.save()
+        stock.saved(request, form, rec)
         messages.success(request, f"Saved: {rec}.")
         return redirect("sales_list")
     return render(request, "sales/form.html", {"form": form, "title": "Edit Sales Record" if pk else "New Sales Record",
@@ -160,6 +165,9 @@ def last_phones():
 def sales_paid(request, pk):
     need(request, "edit")
     rec = get_object_or_404(SalesRecord, pk=pk)
+    if not rec.mode:        # entered while unpaid: the current balance needs to know how it was paid
+        messages.warning(request, f"{rec}: choose the Mode (Bank Transfer or Cash) and save to mark it as paid.")
+        return redirect(f"{reverse('sales_edit', args=[pk])}?paid=1")
     rec.payment_terms_status = SalesRecord.PAID
     rec.save()
     messages.success(request, f"{rec} marked as paid.")

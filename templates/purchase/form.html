@@ -2,6 +2,7 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url 'purchase_list' %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
+  {% include "core/_override.html" %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
     {% include "core/_field.html" with field=form.unit %}
     {% include "core/_field.html" with field=form.date %}

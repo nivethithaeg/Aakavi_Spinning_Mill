@@ -2,7 +2,7 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1><a href="{% url 'production_list' %}" class="btn btn-sm btn-link">Back</a></div>
 <form method="post">{% csrf_token %}
-  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+  {% include "core/_override.html" %}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
     {% include "core/_field.html" with field=form.date %}
     {% include "core/_field.html" with field=form.unit %}
@@ -10,6 +10,7 @@
     {% include "core/_field.html" with field=form.spinning_kgs %}
     {% include "core/_field.html" with field=form.autoconer_kgs %}
     {% include "core/_field.html" with field=form.bags %}
+    {% include "core/_field.html" with field=form.remarks %}
   </div></div></div>
   <button class="btn btn-primary">Save</button>
 </form>

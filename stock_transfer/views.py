@@ -6,11 +6,14 @@ from django.forms import modelform_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
 from core.models import Unit, full_control, has_perm, user_unit_ids
 from core.views import add_option, need
 from doubling.views import between_dates, my_units, unit_no
+
+from spinning.counts import count_dropdown
 
 from .models import Transfer, TransferCategory
 
@@ -35,9 +38,9 @@ def transfer_list(request):
         if g.get(name):
             qs = qs.filter(**{f"{name}_id": g[name]})
     if g.get("export"):
-        return export(g["export"], "Transfers", ["Date", "From", "To", "Category", "Packaging Material", "Quantity", "Reason"],
-                      [[o.date, unit_no(o.from_unit_id), unit_no(o.to_unit_id), o.category_id, o.packaging_material, o.quantity,
-                        o.reason]
+        return export(g["export"], "Transfers", ["Date", "From", "To", "Category", "Packaging Material", "Count", "Quantity", "Bags", "Reason"],
+                      [[o.date, unit_no(o.from_unit_id), unit_no(o.to_unit_id), o.category_id, o.packaging_material, o.count, o.quantity,
+                        o.bags, o.reason]
                        for o in qs[:20000]])
     params = g.copy()
     params.pop("page", None)
@@ -54,14 +57,16 @@ def transfer_list(request):
 def transfer_form(request, pk=None):
     need(request, "transfers", "edit")
     obj = get_object_or_404(records(request), pk=pk) if pk else None
-    Form = modelform_factory(Transfer, fields=["date", "from_unit", "to_unit", "category", "packaging_material", "quantity", "reason"],
+    Form = modelform_factory(Transfer, fields=["date", "from_unit", "to_unit", "category", "packaging_material", "count", "quantity", "bags", "reason"],
                              formfield_callback=formfield_callback)
-    form = style(Form(request.POST or None, instance=obj))
+    form = count_dropdown(style(Form(request.POST or None, instance=obj)), "count")
+    form.fields["count"].help_text = form.fields["bags"].help_text = "For Single yarn stock and Double yarn stock"
     for name, units in (("from_unit", my_units(request)), ("to_unit", all_units())):
         form.fields[name].queryset = units
         form.fields[name].label_from_instance = lambda u: unit_no(u.code)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and stock.allowed(request, form):
         rec = form.save()
+        stock.saved(request, form, rec)
         messages.success(request, f"Saved: {rec}, {rec.quantity.normalize():f} from unit {unit_no(rec.from_unit_id)} "
                                   f"to unit {unit_no(rec.to_unit_id)}.")
         return redirect("transfer_list")
@@ -75,8 +80,11 @@ def transfer_delete(request, pk):
         raise PermissionDenied("Only the owner or administrator can delete.")
     rec = get_object_or_404(records(request), pk=pk)
     label = str(rec)
+    short = stock.after_delete(rec)
     rec.delete()
     messages.success(request, f"Deleted: {label}.")
+    for text in short:
+        messages.warning(request, text)
     return redirect("transfer_list")
 
 

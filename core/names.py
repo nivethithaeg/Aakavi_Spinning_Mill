@@ -108,5 +108,5 @@ def name_add(request):
     HiddenOption.objects.filter(model=PartyName._meta.label).filter(value__iexact=_clean(request.POST.get("name"))).delete()
     found = next((n for k, n in all_names().items() if k == key), None)
     if found:
-        return JsonResponse({"id": found, "name": found})
+        return JsonResponse({"id": found, "name": found, "existing": True})
     return add_option(request, PartyName)
