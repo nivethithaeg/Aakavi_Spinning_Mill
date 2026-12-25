@@ -266,6 +266,8 @@ a.dash-row[href]:hover .grow { color: var(--link); }
 
 /* ================================================================== charts */
 .chart { position: relative; width: 100%; height: 280px; }
+#salesChart.chart { height: 160px; }     /* Sales record: a small graph, the list is the main thing */
+.card:has(#salesChart) { max-width: 760px; }
 @media (min-width: 1200px) { .col-xl-8 #trend.chart { height: 450px; } }
 .chart svg { width: 100%; height: 100%; overflow: visible; }
 .chart .grid line { stroke: var(--grid); stroke-width: 1; }
