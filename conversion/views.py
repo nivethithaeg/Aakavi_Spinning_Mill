@@ -10,9 +10,11 @@ from core.forms import formfield_callback, style
 from core.grouping import by_name, grouped_page, only_name
 from core.models import full_control, has_perm
 from core.names import name_dropdown
-from core.views import need
+from core.views import add_option, need
 from doubling.views import (JobWorkPage, WastagePage, jobwork_delete, jobwork_form, jobwork_list, jobwork_wastage_delete,
                             jobwork_wastage_form, jobwork_wastage_list)
+
+from spinning.models import YarnCount
 
 from .models import ConversionRecord, ConversionWastage, PackagingMaterial
 from .norms import CONVERSION_NORM
@@ -27,8 +29,16 @@ CONVERSION = JobWorkPage(
      ("Pending Kgs", "pending_kgs"), ("Due Days", "due_days"), ("Job Charge", "job_charge"), ("Payment", "payment"),
      ("Remarks", "remarks")],
     groups=[("Issued", {"issued_kgs": "Kgs", "bales": "Bales"}),
-            ("Received", {"count": "Count", "received_bags": "Bags", "received_kgs": "Kgs"})])
+            ("Received", {"count": "Count", "received_bags": "Bags", "received_kgs": "Kgs"})],
+    count_add="conversion_count_add")
 WASTAGE = WastagePage(ConversionWastage, "conversion", "Conversion Wastage", "conversion_wastage", CONVERSION_NORM)
+
+
+@require_POST
+def conversion_count_add(request):
+    """"+ Add" and Delete beside Count: the one count list of every page."""
+    need(request, "conversion", "edit")
+    return add_option(request, YarnCount)
 
 
 def conversion_list(request):

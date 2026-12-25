@@ -103,13 +103,13 @@ def drop_hidden(field):
 
 GROUP_ICONS = {"Accounts": "bi-wallet2", "Inventory": "bi-box-seam", "Transfers": "bi-arrow-left-right",
                "Production": "bi-gear-wide-connected", "Doubling job-work": "bi-intersect", "Conversion units": "bi-arrow-repeat",
-               "Purchase": "bi-cart3", "Sales": "bi-receipt", "Quality": "bi-shield-check", "Maintenance": "bi-tools",
+               "Purchase": "bi-cart3", "Sales": "bi-receipt", "Quality": "bi-shield-check", "Maintenance": "bi-tools", "Electricity": "bi-lightning-charge",
                "HR & Attendance": "bi-people", "Masters": "bi-database", "Administration": "bi-sliders"}
 
 
 GROUP_COLORS = {"Accounts": "green", "Inventory": "orange", "Transfers": "cyan", "Production": "blue",
                 "Doubling job-work": "violet", "Conversion units": "pink", "Purchase": "amber", "Sales": "indigo",
-                "Quality": "teal", "Maintenance": "coral", "HR & Attendance": "pink", "Masters": "violet",
+                "Quality": "teal", "Maintenance": "coral", "Electricity": "amber", "HR & Attendance": "pink", "Masters": "violet",
                 "Administration": "slate"}
 
 

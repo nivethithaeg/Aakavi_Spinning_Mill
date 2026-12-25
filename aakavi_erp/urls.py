@@ -9,16 +9,18 @@ from conversion import views as conversion
 from core import alerts, logins, views as cv
 from core.activity import activity_log, restore_entry
 from core.dashboard import dashboard
-from core.inventory import inventory, inventory_transfers, stock_movement
+from core.inventory import inventory, inventory_transfers
 from core.masters import MASTERS, master_history
 from core.names import name_add
 from costing import views as costing
+from daily_attendance import views as attendance
 from daily_quality import views as quality
 from doubling import views as doubling
+from electricity import views as electricity
 from expenses import views as accounts
 from machine_maintenance import views as maintenance
 from purchase import views as purchase
-from sales import views as sales
+from sales import orders, views as sales
 from spinning import views as spinning
 from stock_transfer import views as transfer
 
@@ -37,6 +39,7 @@ urlpatterns = [
     path("page/purchase-orders/", RedirectView.as_view(pattern_name="purchase_list")),
     path("page/production-entries/", RedirectView.as_view(pattern_name="production_list")),
     path("page/wastage-entries/", RedirectView.as_view(pattern_name="wastage_entry_list")),
+    path("page/daily-attendance-entry/", RedirectView.as_view(pattern_name="daily_attendance")),
     path("page/<slug:slug>/", sales.page, name="page"),
     path("sales-record/", sales.sales_list, name="sales_list"),
     path("costing/conversion-cost/", costing.conversion_cost, name="conversion_cost"),
@@ -47,6 +50,10 @@ urlpatterns = [
     path("sales-record/<int:pk>/edit/", sales.sales_form, name="sales_edit"),
     path("sales-record/<int:pk>/paid/", sales.sales_paid, name="sales_paid"),
     path("sales-record/<int:pk>/delete/", sales.sales_delete, name="sales_delete"),
+    path("pending-orders/", orders.order_list, name="pending_order_list"),
+    path("pending-orders/new/", orders.order_form, name="pending_order_new"),
+    path("pending-orders/<int:pk>/edit/", orders.order_form, name="pending_order_edit"),
+    path("pending-orders/<int:pk>/delete/", orders.order_delete, name="pending_order_delete"),
     path("sales-category/add/", sales.category_add, name="category_add"),
 
     path("purchase-orders/", purchase.purchase_list, name="purchase_list"),
@@ -69,7 +76,6 @@ urlpatterns = [
 
     path("inventory/", inventory, name="inventory"),
     path("inventory/transfers/", inventory_transfers, name="inventory_transfers"),
-    path("stock-movement/", stock_movement, name="stock_movement"),
 
     path("quality/", quality.quality_list, name="quality_list"),
     path("quality/new/", quality.quality_form, name="quality_new"),
@@ -79,6 +85,18 @@ urlpatterns = [
     path("maintenance/new/", maintenance.maintenance_form, name="maintenance_new"),
     path("maintenance/<int:pk>/edit/", maintenance.maintenance_form, name="maintenance_edit"),
     path("maintenance/<int:pk>/delete/", maintenance.maintenance_delete, name="maintenance_delete"),
+    path("daily-attendance/", attendance.attendance, name="daily_attendance"),
+    path("daily-attendance/spindles/<int:pk>/edit/", attendance.attendance, name="total_spindles_edit"),
+    path("daily-attendance/spindles/<int:pk>/delete/", attendance.spindles_delete, name="total_spindles_delete"),
+    path("daily-attendance/staff/new/", attendance.staff_form, {"kind": "office_staff"}, name="office_staff_new"),
+    path("daily-attendance/staff/<int:pk>/edit/", attendance.staff_form, {"kind": "office_staff"}, name="office_staff_edit"),
+    path("daily-attendance/staff/<int:pk>/delete/", attendance.staff_delete, {"kind": "office_staff"}, name="office_staff_delete"),
+    path("daily-attendance/mill-staff/new/", attendance.staff_form, {"kind": "mill_staff"}, name="mill_staff_new"),
+    path("daily-attendance/mill-staff/<int:pk>/edit/", attendance.staff_form, {"kind": "mill_staff"}, name="mill_staff_edit"),
+    path("daily-attendance/mill-staff/<int:pk>/delete/", attendance.staff_delete, {"kind": "mill_staff"}, name="mill_staff_delete"),
+    path("electricity/", electricity.electricity, name="electricity"),
+    path("electricity/<int:pk>/edit/", electricity.electricity, name="electricity_edit"),
+    path("electricity/<int:pk>/delete/", electricity.electricity_delete, name="electricity_delete"),
     path("transfers/", transfer.transfer_list, name="transfer_list"),
     path("transfers/new/", transfer.transfer_form, name="transfer_new"),
     path("transfers/<int:pk>/edit/", transfer.transfer_form, name="transfer_edit"),
@@ -86,6 +104,7 @@ urlpatterns = [
     path("transfers/category/add/", transfer.category_add, name="transfer_category_add"),
 
     path("conversion/", conversion.conversion_list, name="conversion_list"),
+    path("conversion/count/add/", conversion.conversion_count_add, name="conversion_count_add"),
     path("conversion/new/", conversion.conversion_form, name="conversion_new"),
     path("conversion/<int:pk>/edit/", conversion.conversion_form, name="conversion_edit"),
     path("conversion/<int:pk>/delete/", conversion.conversion_delete, name="conversion_delete"),

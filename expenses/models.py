@@ -127,13 +127,21 @@ class PaymentReceipt(models.Model):
 class CurrentBalance(models.Model):
     """The bank and cash balance. The administrator enters it once; after that it is read-only for everyone."""
 
-    bank_transfer = models.DecimalField("Bank Transfer", max_digits=16, decimal_places=2)
+    bank_transfer = models.DecimalField("Bank", max_digits=16, decimal_places=2)
+    # the cash at each place; Cash is their total
+    cash_ho = models.DecimalField("HO", max_digits=16, decimal_places=2, null=True)
+    cash_mill = models.DecimalField("Mill", max_digits=16, decimal_places=2, null=True)
     cash = models.DecimalField("Cash", max_digits=16, decimal_places=2)
     entered_by = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL, related_name="+")
     entered_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = "Current Balance"
+
+    def save(self, *args, **kwargs):
+        if self.cash_ho is not None and self.cash_mill is not None:
+            self.cash = self.cash_ho + self.cash_mill
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Bank Rs {self.bank_transfer:,.2f}, Cash Rs {self.cash:,.2f}"

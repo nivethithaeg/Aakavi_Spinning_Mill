@@ -156,10 +156,9 @@ def worked_out(user, ids, g):
                                                date__lte=today) \
             .aggregate(today=Sum("amount", filter=period), month=Sum("amount", filter=Q(date__gte=month)))
     if has_perm(user, "accounts"):
-        # unpaid sales only: an advance we paid to a party is on Receivables, but not in this total
-        owing = [bills for p in balances(today)[RECEIPT].values() if (bills := [b for b in p.open_bills if not b.is_excess])]
-        d["receivable"] = {"total": sum((b.balance for bills in owing for b in bills), ZERO), "parties": len(owing),
-                           "bills": sum(len(bills) for bills in owing)}
+        owing = [p for p in balances(today)[RECEIPT].values() if p.open_bills]
+        d["receivable"] = {"total": sum((p.balance for p in owing), ZERO), "parties": len(owing),
+                           "bills": sum(len(p.open_bills) for p in owing)}
     layout(d, user, ids)
     return d
 

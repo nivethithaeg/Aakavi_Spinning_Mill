@@ -83,3 +83,20 @@ class SalesRecord(models.Model):
         self.cgst, self.sgst = money(self.basic_amount * c / 100), money(self.basic_amount * s / 100)
         self.total_amount = self.basic_amount + self.cgst + self.sgst
         super().save(*args, **kwargs)
+
+
+class PendingOrder(models.Model):
+    """Yarn a party has asked for and not received yet. It changes no stock and no account: the Sales Record does."""
+
+    requested_date = models.DateField("Requested Date", default=timezone.localdate, db_index=True)
+    name = models.CharField("Party Name", max_length=150)
+    count = models.CharField(max_length=40)
+    kgs = models.DecimalField("Kgs", max_digits=14, decimal_places=3, validators=POSITIVE)
+    bags = models.PositiveIntegerField("Bags")
+
+    class Meta:
+        db_table = "Pending Order"
+        ordering = ["requested_date", "id"]
+
+    def __str__(self):
+        return f"{self.name}, {self.count}, {self.requested_date:%d-%m-%Y}"

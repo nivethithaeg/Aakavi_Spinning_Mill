@@ -16,7 +16,7 @@ from doubling.views import between_dates, my_units, unit_no
 from .models import ProductionEntry, WastageCategory, WastageDepartment, WastageEntry, YarnCount
 from .norms import NORM_PERCENT, excesses
 
-FIELDS = ["date", "unit", "count", "spinning_kgs", "autoconer_kgs", "bags", "remarks"]
+FIELDS = ["date", "unit", "count", "processing_kgs", "spinning_kgs", "autoconer_kgs", "bags", "remarks"]
 
 
 def records(request, model=ProductionEntry):
@@ -32,15 +32,15 @@ def production_list(request):
             qs = qs.filter(**{f"{name}_id": g[name]})
     if g.get("export"):
         return export(g["export"], "Production Entries",
-                      ["Date", "Unit", "Count", "Spinning Kgs", "Autoconer Kgs", "Bags", "Remarks"],
-                      [[o.date, unit_no(o.unit_id), o.count_id, o.spinning_kgs, o.autoconer_kgs, o.bags, o.remarks]
+                      ["Date", "Unit", "Count", "Processing Kgs", "Spinning Kgs", "Autoconer Kgs", "Bags", "Remarks"],
+                      [[o.date, unit_no(o.unit_id), o.count_id, o.processing_kgs, o.spinning_kgs, o.autoconer_kgs, o.bags, o.remarks]
                        for o in qs[:20000]])
     params = g.copy()
     params.pop("page", None)
     page = Paginator(qs, 50).get_page(g.get("page"))
     for o in page:
         o.unit_no = unit_no(o.unit_id)
-    totals = qs.aggregate(spinning=Sum("spinning_kgs"), autoconer=Sum("autoconer_kgs"), bags=Sum("bags"))
+    totals = qs.aggregate(processing=Sum("processing_kgs"), spinning=Sum("spinning_kgs"), autoconer=Sum("autoconer_kgs"), bags=Sum("bags"))
     return render(request, "spinning/list.html", {
         "title": "Production entries", "page": page, "query": params.urlencode(), "totals": totals,
         "units": [(u.code, unit_no(u.code)) for u in my_units(request)], "counts": YarnCount.objects.all(),

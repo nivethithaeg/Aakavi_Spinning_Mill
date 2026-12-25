@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'daily_attendance' %}" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+{% include "core/_field.html" with field=form.name %}
+{% if form.unit %}{% include "core/_field.html" with field=form.unit %}{% endif %}
+{% include "core/_field.html" with field=form.salary %}
+    {% if per_spindle %}<div class="col-6 col-md-4 col-xl-3"><label class="form-label small mb-0" for="perSpindle">Salary per spindle</label>
+      <input id="perSpindle" class="form-control form-control-sm total-box fw-bold" readonly tabindex="-1" data-spindles="{{ spindles|default:'' }}">
+      <div class="form-text small">{% if spindles %}Salary ÷ {{ spindles|num }} spindles{% else %}Enter the Total spindles first{% endif %}</div></div>{% endif %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}
+{% block scripts %}{% if per_spindle %}<script>
+(function () {
+  var salary = document.getElementById("id_salary"), per = document.getElementById("perSpindle"), spindles = parseFloat(per.dataset.spindles);
+  function calc() {
+    var v = parseFloat(salary.value);
+    per.value = spindles && v > 0 ? (v / spindles).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : "";
+  }
+  salary.addEventListener("input", calc);
+  calc();
+})();
+</script>{% endif %}{% endblock %}

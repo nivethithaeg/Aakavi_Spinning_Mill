@@ -35,7 +35,7 @@ WIDGETS = {
 
 
 # Dates that are meant to lie ahead (due, expected, notice end, planned leave): future allowed.
-FUTURE_DATE_FIELDS = {"due_date", "expected_date", "expected_return_date", "last_working_day", "from_date", "to_date"}
+FUTURE_DATE_FIELDS = {"due_date", "expected_date", "expected_return_date", "last_working_day", "requested_date", "from_date", "to_date"}
 
 
 def not_future(value):

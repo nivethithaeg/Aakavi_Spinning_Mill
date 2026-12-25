@@ -57,7 +57,7 @@ def _month_starts(first, last):
 
 
 def _unit_charts(qs, date_from, date_to, unit=None):
-    """Performance graph of each unit: Kgs sold per day when From / To span a month or less, else per month (the last
+    """The performance graph, every unit side by side: Kgs sold per day when From / To span a month or less, else per month (the last
     12 months when no From date is given). Follows the page's filters; sales without a unit are left out."""
     today = timezone.localdate()
     last = date_to or today
@@ -72,16 +72,17 @@ def _unit_charts(qs, date_from, date_to, unit=None):
     for r in qs.annotate(b=trunc("date")).values("unit_id", "b").annotate(kgs=Sum("kgs"), amt=Sum("total_amount")):
         b = r["b"].date() if hasattr(r["b"], "date") else r["b"]
         sums[(r["unit_id"], b)] = r
-    units = Unit.objects.filter(active=True).order_by("code")
+    units = list(Unit.objects.filter(active=True).order_by("code"))
+    slots = {u.code: min(i, 3) for i, u in enumerate(units)}      # the colour of a unit stays the same when only it is shown
     if unit:
-        units = units.filter(code=unit)    # "none" (no unit): no graph
+        units = [u for u in units if u.code == unit]    # "none" (no unit): no graph
     charts = []
     for u in units:
         rows = [sums.get((u.code, b)) for b in buckets]
-        charts.append({"no": unit_no(u.code), "points": [[b.strftime(fmt), round(float(r["kgs"]), 1) if r else None] for b, r in zip(buckets, rows)],
+        charts.append({"no": unit_no(u.code), "slot": slots[u.code], "points": [[b.strftime(fmt), round(float(r["kgs"]), 1) if r else None] for b, r in zip(buckets, rows)],
                        "kgs": sum(r["kgs"] for r in rows if r), "amount": sum(r["amt"] for r in rows if r),
                        "entries": sum(1 for r in rows if r)})
-    return {"daily": daily, "units": charts}
+    return {"daily": daily, "units": charts, "entries": sum(c["entries"] for c in charts)}
 
 
 def sales_list(request):

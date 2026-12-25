@@ -176,7 +176,7 @@ class SalesRecordTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200, url)
             menus.append(links)
         self.assertEqual(menus[0], menus[1])
-        self.assertEqual([i[0] for i in dict(ctx["menu"])["Sales"]], ["Sales Record"])
+        self.assertEqual([i[0] for i in dict(ctx["menu"])["Sales"]], ["Sales Record", "Pending orders"])
         self.assertEqual([(i[0], i[2]) for i in dict(ctx["menu"])["Accounts"]],
                          [("Daily expenses", False), ("Outstanding & ageing", False), ("Receivable", True),
                           ("Payable", True), ("Payment / Receipt", False), ("Current balance", False)])
@@ -698,21 +698,22 @@ class DoublingTests(TestCase):
         from django.utils import timezone
         from spinning.models import ProductionEntry
         url, today = "/production-entries/", timezone.localdate()
-        data = dict(date=today.isoformat(), unit="U1", count="40s", spinning_kgs="1050.5", autoconer_kgs="1000", bags="20", remarks="")
+        data = dict(date=today.isoformat(), unit="U1", count="40s", processing_kgs="1200.5", spinning_kgs="1050.5", autoconer_kgs="1000", bags="20", remarks="")
         for name in ("admin",):  # the owner is read-only
             self.client.force_login(self.users[name])
             self.assertEqual(self.client.post(url + "count/add/", {"name": "40s"}).json()["id"], "40s")
             form = self.client.get(url + "new/").context["form"]
             self.assertEqual(list(form.fields), list(data))
             self.assertEqual([str(c[1]) for c in form.fields["unit"].choices][1:], ["1", "2", "3"])
-            for field, value in [(f, "") for f in data if f != "remarks"] + [("spinning_kgs", "-1"), ("bags", "-1")]:
+            for field, value in [(f, "") for f in data if f not in ("processing_kgs", "remarks")] + [("processing_kgs", "-1"), ("spinning_kgs", "-1"), ("bags", "-1")]:
                 page = self.client.post(url + "new/", dict(data, **{field: value}))
                 self.assertEqual(list(page.context["form"].errors), [field])
-            page = self.client.post(url + "new/", dict(data, spinning_kgs="0", autoconer_kgs="0", bags="0"))
-            self.assertContains(page, "All three cannot be 0")
+            page = self.client.post(url + "new/", dict(data, processing_kgs="", spinning_kgs="0", autoconer_kgs="0", bags="0"))
+            self.assertContains(page, "All of them cannot be 0")
             page = self.client.post(url + "new/", data, follow=True)
             self.assertContains(page, "20 bags.")
-            self.client.post(url + "new/", dict(data, unit="U2", date="2020-01-01", bags="1"))
+            self.client.post(url + "new/", dict(data, unit="U2", date="2020-01-01", bags="1", processing_kgs=""))      # may be empty
+            self.assertEqual(self.client.get(url).context["totals"]["processing"], D("1200.5"))
             self.assertEqual(self.client.get(url).context["totals"]["bags"], 21)
             self.assertNotContains(self.client.get(url), "Cone Cover")
             for q in (f"?unit=U1&count=40s&date_from={today}", "?date_to=bad", "?export=xlsx", "?export=pdf"):
@@ -895,9 +896,7 @@ class AccountsTests(SalesRecordTests):
         for inv, kgs in (("A-1", "10"), ("A-2", "20")):
             self.client.post("/sales-record/new/", dict(self.data, invoice=inv, kgs=kgs, rate="100"))
         data = self.client.get("/accounts-report/receivable/?as_of=2026-12-20").context["data"]
-        self.assertEqual([r[7] for r in data["rows"]], [D("1050.00"), D("2100.00")])      # of each bill
-        self.assertEqual([r[8] for r in data["rows"]], [D("3150.00"), ""])                      # of the customer
-        self.assertEqual([r[1] for r in data["rows"]], ["Ravi", "Ravi"])
+        self.assertEqual([r[7] for r in data["rows"]], [D("1050.00"), D("3150.00")])
         self.assertEqual(data["rows"][0][3], "5 days")
         # the Category filter: the bills of one sales category
         category = SalesRecord.objects.get(invoice="A-1").category_id
@@ -1000,7 +999,7 @@ class AccountsTests(SalesRecordTests):
                 page = self.client.post(new, dict(entry, **{field: value}))
                 self.assertEqual(list(page.context["form"].errors), [field])
             self.assertContains(self.client.post(new, entry, follow=True), "Balance to receive: Rs 2,750.00.")
-            self.assertEqual(rows(), [("A-1", D("1050"), D("400"), D("650")), ("A-2", D("2100"), "", D("2100"))])
+            self.assertEqual(rows(), [("A-1", D("1050"), D("400"), D("650")), ("A-2", D("2100"), "", D("2750"))])
             rec = PaymentReceipt.objects.get()
             balances = self.client.get(f"/payment-receipt/{rec.pk}/edit/").context["balances"]
             self.assertEqual(D(balances["Ravi"]["Receipt"]["first"]), D("1050"))        # without the entry being edited
@@ -1057,8 +1056,8 @@ class AccountsTests(SalesRecordTests):
             self.assertEqual(add("New Party").json()["name"], "New Party")
             self.assertEqual(add(" ").status_code, 400)
             page = self.client.post(new, dict(entry, name="New Party", entry_type="Receipt"), follow=True)
-            self.assertContains(page, "an advance, shown on Payable")
-            self.assertContains(self.client.post(new, dict(entry, amount="9000"), follow=True), "an advance, shown on Receivable")
+            self.assertContains(page, "added to Payable")
+            self.assertContains(self.client.post(new, dict(entry, amount="9000"), follow=True), "added to Receivable")
             for model in (PaymentReceipt, PartyName, DoublingRecord, Expense):
                 model.objects.all().delete()
 
@@ -1078,7 +1077,7 @@ class AccountsTests(SalesRecordTests):
             self.client.post(new, entry)
             self.assertEqual((due("receivable", 7), due("payable", 11)), ([D("50")], []))
             page = self.client.post(new, dict(entry, date="2026-12-16", amount="350"), follow=True)
-            self.assertContains(page, "Rs 300.00 is more than the bills, so it is an advance, shown on Payable.")
+            self.assertContains(page, "Rs 300.00 is more than the bills, so it is added to Payable.")
             data = self.client.get("/accounts-report/payable/?as_of=2026-12-20").context["data"]
             self.assertEqual((data["rows"][0][1], data["rows"][0][11], data["rows"][0][3]), ("Ravi", D("300"), "4 days"))
             last = PaymentReceipt.objects.get(amount=350)
@@ -1106,9 +1105,9 @@ class AccountsTests(SalesRecordTests):
             self.client.force_login(self.users[user])
             self.client.post("/payment-receipt/name/add/", {"name": "New Party"})
             page = self.client.post(new, entry, follow=True)
-            self.assertContains(page, "Rs 5,000.00 is more than the bills, so it is an advance, shown on Receivable.")
+            self.assertContains(page, "Rs 5,000.00 is more than the bills, so it is added to Receivable.")
             self.assertEqual([r[1:3] + r[4:8] for r in rows("receivable")],
-                             [["New Party", date(2026, 12, 10), "Advance paid 10-12-2026", D("5000"), "", D("5000")]])
+                             [["New Party", date(2026, 12, 10), "Excess payment 10-12-2026", D("5000"), "", D("5000")]])
             self.assertEqual(rows("payable"), [])
             self.assertEqual(self.client.get("/accounts-report/receivable/?export=xlsx").status_code, 200)
             self.client.post("/doubling/new/", dbl)                                     # 1000, uses the excess
@@ -1140,7 +1139,7 @@ class AccountsTests(SalesRecordTests):
             self.client.post("/d/expense/new/", self.exp)                       # KPN, 1200 unpaid
             page = self.client.post("/payment-receipt/new/", dict(name="KPN", date="2026-12-15", mode="Cash", cash_at="HO",
                                                                   entry_type="Payment", amount="1500"), follow=True)
-            self.assertContains(page, "Rs 300.00 is more than the bills, so it is an advance, shown on Receivable.")
+            self.assertContains(page, "Rs 300.00 is more than the bills, so it is added to Receivable.")
             due = {p: self.client.get(f"/accounts-report/{p}/?as_of=2026-12-15").context["data"]["rows"] for p in ("payable", "receivable")}
             self.assertEqual(due["payable"], [])
             self.assertEqual([(r[1], r[7]) for r in due["receivable"]], [("KPN", D("300"))])
@@ -1293,11 +1292,17 @@ class CountListTests(TestCase):
         self.assertEqual(self.client.post("/doubling/count/add/", {"name": "2/40s"}).json(), {"id": "2/40s", "name": "2/40s"})
         self.assertEqual(self.client.post("/doubling/new/", dbl).status_code, 302)
         self.assertEqual(DoublingRecord.objects.get().received_count, "2/40s")
-        # Sales and Conversion: the same list, without "+ Add"
+        # Sales and Conversion: the same list; "+ Add" and Delete in Conversion, not in Sales
         for url in ("/sales-record/new/", "/conversion/new/"):
             page = self.client.get(url)
             self.assertEqual([c for c, _ in page.context["form"].fields["count"].choices], ["", "2/40s", "40s"], url)
-            self.assertNotContains(page, "count/add")
+            (self.assertContains if "conversion" in url else self.assertNotContains)(page, "/conversion/count/add/")
+        add = "/conversion/count/add/"
+        self.assertEqual(self.client.post(add, {"name": "70s"}).json(), {"id": "70s", "name": "70s"})
+        self.assertContains(self.client.get("/sales-record/new/"), "70s")
+        self.assertEqual(self.client.post(add, {"delete": "1", "value": "70s"}).status_code, 400)                  # no reason
+        self.assertEqual(self.client.post(add, {"delete": "1", "value": "70s", "change_reason": "x"}).json()["hidden"], False)
+        self.assertFalse(YarnCount.objects.filter(name="70s").exists())
         conv = dict(dbl, bales="1", received_bags="")
         self.assertIn("count", self.client.post("/conversion/new/", dict(conv, count="99s")).context["form"].errors)
         self.assertEqual(self.client.post("/conversion/new/", dict(conv, count="2/40s")).status_code, 302)
@@ -1306,9 +1311,10 @@ class CountListTests(TestCase):
         rec = ConversionRecord.objects.get()
         self.assertIn(("old 30s", "old 30s"), self.client.get(f"/conversion/{rec.pk}/edit/").context["form"].fields["count"].choices)
         self.assertFalse(YarnCount.objects.filter(name="old 30s").exists())
-        # only Production and Doubling users add counts
+        # only Production, Doubling and Conversion users add counts
         self.client.force_login(self.users["accounts"])
-        self.assertEqual(self.client.post("/doubling/count/add/", {"name": "80s"}).status_code, 403)
+        for url in ("/doubling/count/add/", "/conversion/count/add/"):
+            self.assertEqual(self.client.post(url, {"name": "80s"}).status_code, 403)
 
 
 class ReceivableStatementTests(TestCase):
@@ -1540,6 +1546,194 @@ class ConversionCostTests(TestCase):
         self.assertFalse(CostSheet.objects.exists() or CostAmount.objects.exists())
 
 
+class PendingOrderTests(TestCase):
+    def setUp(self):
+        from spinning.models import YarnCount
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("manager", roles.UNIT_MANAGER)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+        YarnCount.objects.get_or_create(name="50s"), YarnCount.objects.get_or_create(name="2/50")
+
+    def login(self, name):
+        self.client.force_login(User.objects.get(username=name))
+
+    def test_pending_orders(self):
+        from core.models import AuditLog
+        from sales.models import PendingOrder
+        url, order = "/pending-orders/", dict(requested_date="2026-12-20", name="Ravi", count="50s", kgs="500.5", bags="10")
+        self.login("admin")
+        self.assertContains(self.client.get(url), "New entry")
+        self.assertRedirects(self.client.post(url + "new/", order), url)
+        self.client.post(url + "new/", dict(order, requested_date="2099-01-05", name="Mani", count="2/50", kgs="100", bags="2"))
+        self.client.post(url + "new/", dict(order, requested_date="2026-12-10", name="ravi ", kgs="50", bags="1"))
+        for field, value in (("requested_date", ""), ("name", ""), ("count", ""), ("kgs", "0"), ("kgs", ""), ("bags", ""), ("bags", "-1")):
+            page = self.client.post(url + "new/", dict(order, **{field: value}))
+            self.assertEqual(list(page.context["form"].errors), [field], (field, value))
+        page = self.client.get(url)
+        self.assertEqual([(o.name, o.kgs) for o in page.context["page"]], [("Ravi", 50), ("Ravi", D("500.5")), ("Mani", 100)])
+        self.assertEqual(page.context["totals"], {"kgs": D("650.5"), "bags": 13})
+        self.assertEqual(self.client.get(url + "?name=Ravi&count=50s").context["totals"]["bags"], 11)
+        for q, bags in (("date_from=2026-12-20", 12), ("date_to=2026-12-20", 11), ("date_from=2026-12-11&date_to=2026-12-20", 10),
+                        ("date_from=bad&date_to=2026-02-31", 13), ("date_from=2099-02-01", None)):
+            self.assertEqual(self.client.get(url + "?" + q).context["totals"]["bags"], bags, q)
+        for kind in ("xlsx", "pdf", "csv"):
+            self.assertEqual(self.client.get(url + "?export=" + kind).status_code, 200)
+        rec = PendingOrder.objects.get(name="Mani")
+        self.client.post(f"{url}{rec.pk}/edit/", dict(order, name="Mani", bags="7", change_reason="more"))
+        rec.refresh_from_db()
+        self.assertEqual((rec.bags, rec.count), (7, "50s"))
+        self.client.post(f"{url}{rec.pk}/delete/", {"change_reason": "sent"})
+        self.assertEqual(PendingOrder.objects.count(), 2)
+        self.client.post(f"/activity-log/{AuditLog.objects.get(action='DELETE', model='sales.PendingOrder').pk}/restore/")
+        self.assertEqual(PendingOrder.objects.count(), 3)
+        self.login("owner")                 # sees everything, changes nothing
+        self.assertNotContains(self.client.get(url), "New entry")
+        self.assertEqual(self.client.get(url + "new/").status_code, 403)
+        self.assertEqual(self.client.post(f"{url}{rec.pk}/delete/", {"change_reason": "x"}).status_code, 403)
+        self.login("manager")
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+
+class DailyAttendanceTests(TestCase):
+    def test_total_spindles(self):
+        from daily_attendance.models import TotalSpindles
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("manager", roles.UNIT_MANAGER)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+        login = lambda name: self.client.force_login(User.objects.get(username=name))
+        url, now = "/daily-attendance/", lambda: list(TotalSpindles.objects.values_list("spindles", flat=True))
+        login("admin")
+        self.assertRedirects(self.client.get("/page/daily-attendance-entry/"), url)
+        self.assertNotContains(self.client.get(url), 'id="spindlesEdit"')
+        for bad in ("", "0", "-5", "x"):
+            self.assertTrue(self.client.post(url, {"spindles": bad}).context["field"].errors, bad)
+        self.assertRedirects(self.client.post(url, {"spindles": "25200"}), url)
+        self.client.post(url, {"spindles": "1"})                                                 # there is one figure only
+        self.assertEqual(now(), [25200])
+        page, at = self.client.get(url), f"{url}spindles/{TotalSpindles.objects.get().pk}/"
+        self.assertContains(page, 'value="25200"')
+        for part in ('id="spindlesEdit"', 'id="spindlesDelete"'):
+            self.assertContains(page, part)
+        self.client.post(at + "edit/", {"spindles": "26000"})                                    # no reason: not saved
+        self.assertEqual(now(), [25200])
+        self.client.post(at + "edit/", {"spindles": "26000", "change_reason": "new frame"})
+        self.assertEqual(now(), [26000])
+        login("owner")
+        page = self.client.get(url)
+        self.assertContains(page, 'value="26000"')
+        for part in ('id="spindlesEdit"', 'id="spindlesDelete"', 'id="spindlesSave"'):
+            self.assertNotContains(page, part)
+        self.assertEqual(self.client.post(at + "edit/", {"spindles": "1", "change_reason": "x"}).status_code, 403)
+        self.assertEqual(self.client.post(at + "delete/", {"change_reason": "x"}).status_code, 403)
+        login("manager")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        login("admin")
+        self.client.post(at + "delete/", {"change_reason": "wrong"})
+        self.assertEqual(now(), [])
+
+
+class OfficeStaffTests(TestCase):
+    def test_salary_per_spindle(self):
+        from core.models import AuditLog
+        from core.models import Unit
+        from daily_attendance.models import OfficeStaff
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+        login = lambda name: self.client.force_login(User.objects.get(username=name))
+        url, new = "/daily-attendance/", "/daily-attendance/staff/new/"
+        rows = lambda: [(o.name, per and round(per, 3)) for o, per, *_ in self.client.get(url).context["tables"][0]["rows"]]
+        login("admin")
+        self.assertRedirects(self.client.post(new, {"name": "Ravi", "salary": "20000"}), url)
+        self.assertEqual(rows(), [("Ravi", None)])                       # no total spindles yet
+        self.client.post(url, {"spindles": "25000"})
+        self.client.post(new, {"name": "Mani", "salary": "15000.50"})
+        self.assertEqual(rows(), [("Ravi", D("0.8")), ("Mani", D("0.6"))])
+        table = self.client.get(url).context["tables"][0]
+        self.assertEqual((table["total"], table["total_per"]), (D("35000.50"), D("35000.50") / 25000))
+        for data, field in (({"name": "", "salary": "1"}, "name"), ({"name": "x", "salary": "0"}, "salary"), ({"name": "x", "salary": ""}, "salary")):
+            self.assertEqual(list(self.client.post(new, data).context["form"].errors), [field])
+        for kind in ("xlsx", "pdf", "csv"):
+            self.assertEqual(self.client.get(url + "?export=" + kind).status_code, 200)
+        at = f"{url}staff/{OfficeStaff.objects.get(name='Ravi').pk}/"
+        self.client.post(at + "edit/", {"name": "Ravi", "salary": "25000", "change_reason": "raise"})
+        self.assertEqual(rows()[0], ("Ravi", 1))
+        self.client.post(at + "delete/", {"change_reason": "left"})
+        self.assertEqual(rows(), [("Mani", D("0.6"))])
+        self.client.post(f"/activity-log/{AuditLog.objects.get(action='DELETE').pk}/restore/")
+        self.assertEqual(len(rows()), 2)
+        # the mill staff: a table of its own, without the salary per spindle
+        mill, add = lambda: self.client.get(url).context["tables"][1], "/daily-attendance/mill-staff/new/"
+        self.assertNotContains(self.client.get(add), "per spindle")
+        Unit.objects.create(code="U1", name="Unit 1"), Unit.objects.create(code="U2", name="Unit 2")
+        page = self.client.post(add, {"name": "Kumar", "salary": "12000"})
+        self.assertEqual(list(page.context["form"].errors), ["unit"])
+        self.assertEqual([c[1] for c in page.context["form"].fields["unit"].choices][1:], ["1", "2"])
+        self.client.post(add, {"name": "Kumar", "unit": "U1", "salary": "12000"})
+        self.client.post(add, {"name": "Selvi", "unit": "U2", "salary": "11000"})
+        self.assertEqual([o.unit_no for o, *_ in mill()["rows"]], ["1", "2"])
+        for q, office, names, total in (("U2", 2, ["Selvi"], 11000), ("", 2, ["Kumar", "Selvi"], 23000), ("U9", 2, ["Kumar", "Selvi"], 23000)):
+            first, second = self.client.get(url, {"unit": q}).context["tables"]             # the office staff has no unit
+            self.assertEqual((len(first["rows"]), [o.name for o, *_ in second["rows"]], second["total"]), (office, names, total), q)
+        self.assertNotIn("Kumar", self.client.get(url + "?unit=U2&export=csv").content.decode())
+        self.assertEqual(([o.name for o, *_ in mill()["rows"]], mill()["total"], mill()["per_spindle"]), (["Kumar", "Selvi"], 23000, False))
+        self.assertEqual(len(rows()), 2)
+        self.assertContains(self.client.get(url), "Salary per spindle", count=1)
+        self.assertIn("Mill staff,2,Selvi,2,11000.00,\r\nMill staff,,Total,,23000.00,", self.client.get(url + "?export=csv").content.decode())
+        one = f"/daily-attendance/mill-staff/{mill()['rows'][0][0].pk}/"
+        self.client.post(one + "edit/", {"name": "Kumar", "unit": "U2", "salary": "13000", "change_reason": "raise"})
+        self.assertEqual(mill()["total"], 24000)
+        self.client.post(one + "delete/", {"change_reason": "left"})
+        self.assertEqual(mill()["total"], 11000)
+        login("owner")
+        self.assertEqual(self.client.get(add).status_code, 403)
+        self.assertNotContains(self.client.get(url), "New entry")
+        self.assertEqual(self.client.get(new).status_code, 403)
+        self.assertEqual(self.client.post(at + "delete/", {"change_reason": "x"}).status_code, 403)
+
+
+class ElectricityTests(TestCase):
+    def setUp(self):
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("manager", roles.UNIT_MANAGER)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+
+    def login(self, name):
+        self.client.force_login(User.objects.get(username=name))
+
+    def test_units_of_a_date_add_up_till_date(self):
+        from core.models import AuditLog
+        from electricity.models import ElectricityEntry
+        url, first = "/electricity/", dict(date="2026-12-10", unit_1="100", unit_2="200.5", unit_3="0")
+        self.login("admin")
+        self.assertContains(self.client.get(url), "Overall consumptions till date:")
+        self.assertRedirects(self.client.post(url, first), url + "?date=2026-12-10")
+        self.client.post(url, dict(date="2026-12-12", unit_1="10", unit_2="20", unit_3="30"))
+        self.client.post(url, dict(date="2026-12-11", unit_1="1", unit_2="2", unit_3="3"))       # entered late: counts from its date
+        rows = lambda: [(f"{e.date:%d}", e.total, e.till_date) for e in self.client.get(url).context["entries"]]
+        self.assertEqual(rows(), [("12", 60, D("366.5")), ("11", 6, D("306.5")), ("10", D("300.5"), D("300.5"))])
+        for field, value in (("unit_2", ""), ("unit_3", "-1"), ("date", ""), ("date", "2099-01-01"), ("date", "2026-12-11")):
+            page = self.client.post(url, dict(dict(first, date="2026-12-13"), **{field: value}))
+            self.assertEqual(list(page.context["form"].errors), [field], (field, value))
+        entry = ElectricityEntry.objects.get(date="2026-12-10")
+        edit = f"/electricity/{entry.pk}/edit/"
+        self.assertRedirects(self.client.get(edit), url + "?date=2026-12-10")
+        self.client.post(edit, dict(first, unit_3="50"))                                          # no reason: not saved
+        self.assertEqual(rows()[0][2], D("366.5"))
+        self.client.post(edit, dict(first, unit_3="50", change_reason="wrong"))
+        self.assertEqual(rows()[0][2], D("416.5"))
+        for kind in ("xlsx", "pdf", "csv"):
+            self.assertEqual(self.client.get(url + "?export=" + kind).status_code, 200)
+        self.client.post(f"/electricity/{entry.pk}/delete/", {"change_reason": "wrong"})
+        self.assertEqual(rows()[0][2], 66)
+        self.client.post(f"/activity-log/{AuditLog.objects.get(action='DELETE', model='electricity.ElectricityEntry').pk}/restore/")
+        self.assertEqual(rows()[0][2], D("416.5"))
+        self.login("owner")                 # sees everything, changes nothing
+        page = self.client.get(url + "?date=2026-12-12")
+        self.assertNotContains(page, 'id="saveElectricity"')
+        self.assertNotContains(page, "Delete Electricity")
+        self.assertEqual(self.client.post(url, dict(first, date="2026-12-14")).status_code, 403)
+        self.assertEqual(self.client.post(f"/electricity/{entry.pk}/delete/", {"change_reason": "x"}).status_code, 403)
+        self.login("manager")
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+
 class CurrentBalanceTests(TestCase):
     def setUp(self):
         self.users = {}
@@ -1549,7 +1743,7 @@ class CurrentBalanceTests(TestCase):
 
     def test_admin_enters_once_others_only_view(self):
         from expenses.models import CurrentBalance
-        url, data = "/current-balance/", {"bank_transfer": "150000.50", "cash": "25000"}
+        url, data = "/current-balance/", {"bank_transfer": "150000.50", "cash_ho": "20000", "cash_mill": "5000", "cash": "1"}      # Cash is always HO + Mill
         for name in ("owner", "accounts"):                       # may see the page, not enter
             self.client.force_login(self.users[name])
             page = self.client.get(url)
@@ -1560,15 +1754,18 @@ class CurrentBalanceTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self.users["admin"])
         self.assertContains(self.client.get(url), 'id="saveBalance"')
+        for field in ("bank_transfer", "cash_ho", "cash_mill"):
+            self.assertEqual(list(self.client.post(url, dict(data, **{field: ""})).context["form"].errors), [field])
         self.assertRedirects(self.client.post(url, data), url)
-        self.assertEqual(self.client.post(url, {"bank_transfer": "1", "cash": "1"}).status_code, 403)   # only once
+        self.assertEqual(self.client.post(url, dict(data, cash_ho="1")).status_code, 403)   # only once
         b = CurrentBalance.objects.get()
         self.assertEqual((b.bank_transfer, b.cash, b.entered_by), (D("150000.50"), D("25000"), self.users["admin"]))
         for name in ("owner", "admin"):
             self.client.force_login(self.users[name])
             page = self.client.get(url)
             self.assertContains(page, "It cannot be changed.")
-            self.assertContains(page, 'value="150000.50"')
+            for value in ("150000.50", "20000.00", "5000.00", "25000.00"):
+                self.assertContains(page, f'value="{value}"')
             self.assertNotContains(page, 'id="saveBalance"')
 
     def test_cash_transfer_between_ho_and_mill(self):
@@ -1710,15 +1907,11 @@ class StockTests(TestCase):
         DoublingRecord.objects.get(dc_no="DC-1").delete()
         self.assertEqual(self.stock()[0], [("50s", 3700, 50)])
 
-    def test_stock_movement_page(self):
-        self.client.post("/sales-record/new/", self.sale)
+    def test_no_stock_movement_page(self):
         for who in ("owner", "admin"):
             self.login(who)
-            data = self.client.get("/stock-movement/?unit=U1&kind=single&count=50s").context["data"]["rows"]
-            self.assertEqual([[r[i] for i in (1, 4, 5, 6, 9)] for r in data],
-                             [["Production", 3700, "", 3700, 50], ["Sale", "", 40, 3660, 49]])
-            for q in ("", "?kind=bale", "?unit=U9&kind=x&count=zz&as_of=bad", "?export=xlsx", "?export=pdf"):
-                self.assertEqual(self.client.get("/stock-movement/" + q).status_code, 200, q)
+            self.assertEqual(self.client.get("/stock-movement/").status_code, 404)
+            self.assertNotContains(self.client.get("/inventory/"), "movement")
 
     def test_not_enough_stock(self):
         from core.models import AuditLog
@@ -1735,6 +1928,7 @@ class StockTests(TestCase):
         rec = SalesRecord.objects.get()
         self.assertIn("stock not entered yet", AuditLog.objects.get(action="OVERRIDE", object_id=str(rec.pk)).note)
         self.assertContains(self.client.get("/alerts/"), "Unit 1, single yarn 50s: -1 kgs")
+        self.assertContains(self.client.get("/alerts/"), 'href="/inventory/"')
         # an edit that does not take more out is not stopped again
         self.client.post(f"/sales-record/{rec.pk}/edit/", dict(big, phone_number="9000000001", change_reason="x"))
         rec.refresh_from_db()
@@ -1742,8 +1936,26 @@ class StockTests(TestCase):
 
     def test_numbers_are_used_once(self):
         self.client.post("/sales-record/new/", self.sale)
-        self.assertIn("Invoice Number t-1 is already used in unit 1", self.errors("/sales-record/new/", dict(self.sale, invoice="t-1", kgs="1")))
+        from core.models import AuditLog, Unit
+        Unit.objects.create(code="U2", name="Unit 2")
+        for again in ({"invoice": "t-1"}, {"invoice": " T-1 "}, {"unit": "U2"}, {"override_reason": "please"}):      # no reason lets it through
+            page = self.client.post("/sales-record/new/", {**self.sale, "kgs": "1", **again})
+            self.assertContains(page, "is already used")
+            self.assertContains(page, "ERPPopup.show")
+            self.assertNotContains(page, 'id="override_reason"')
+            self.assertEqual(SalesRecord.objects.count(), 1)
         rec = SalesRecord.objects.get()
+        other = SalesRecord.objects.create(**{f.name: getattr(rec, f.name) for f in rec._meta.fields if f.name not in ("id", "invoice")}, invoice="T-2")
+        self.client.post(f"/sales-record/{other.pk}/edit/", dict(self.sale, invoice="T-1", change_reason="x"))
+        other.refresh_from_db()
+        self.assertEqual(other.invoice, "T-2")
+        # a deleted sale does not come back while another one has its number
+        self.client.post(f"/sales-record/{other.pk}/delete/", {"change_reason": "x"})
+        gone = AuditLog.objects.get(action="DELETE", model="sales.SalesRecord")
+        third = dict(self.sale, invoice="T-2", kgs="1")
+        self.client.post("/sales-record/new/", third)
+        self.client.post(f"/activity-log/{gone.pk}/restore/")
+        SalesRecord.objects.get(invoice="T-2").delete()
         self.client.post(f"/sales-record/{rec.pk}/edit/", dict(self.sale, kgs="41", change_reason="x"))
         rec.refresh_from_db()
         self.assertEqual(rec.kgs, 41)
@@ -1765,15 +1977,6 @@ class StockTests(TestCase):
         self.client.post(f"/sales-record/{rec.pk}/edit/", dict(paid, mode="Bank Transfer"))
         rec.refresh_from_db()
         self.assertEqual(rec.payment_terms_status, "Paid")
-
-    def test_advance_paid_is_not_in_the_total(self):
-        from expenses.models import PaymentReceipt
-        self.client.post("/sales-record/new/", self.sale)                                       # 4200
-        PaymentReceipt.objects.create(name="AAA", date=date(2026, 12, 15), mode="Cash", cash_at="HO", entry_type="Payment", amount=1500)
-        data = self.client.get("/accounts-report/receivable/").context["data"]
-        self.assertEqual([s[1] for s in data["summary"]], [4200, 1500])
-        self.assertEqual([label for _, label in data["sections"]], ["Unpaid sales · Rs 4,200.00", "Advances paid to parties · Rs 1,500.00"])
-        self.assertEqual(self.client.get("/").context["receivable"], dict(total=4200, parties=1, bills=1))
 
     def test_deleted_entries_can_be_restored(self):
         from core.models import AuditLog
@@ -1913,3 +2116,44 @@ class StockTests(TestCase):
         with mock.patch("sales.views.stock.saved", side_effect=RuntimeError("stop")):
             self.assertEqual(self.client.post("/sales-record/new/", self.sale).status_code, 500)
         self.assertFalse(SalesRecord.objects.exists())
+
+    def test_processing_kgs_move_from_bales_to_process(self):
+        from spinning.models import ProductionEntry
+        entry = dict(date="2026-12-15", unit="U1", count="50s", processing_kgs="300", spinning_kgs="0", autoconer_kgs="0", bags="0", remarks="")
+        # the process stock only adds up the Processing Kgs: the Spinning Kgs (setUp has 111) do not lower it
+        page = lambda q="": self.client.get("/inventory/" + q).context
+        self.assertEqual((page()["bale_total"], page()["stages"][0][1]), (1000, 0))
+        self.assertIn("Bale has 1,000 kgs and would become -1 kgs", self.errors("/production-entries/new/", dict(entry, processing_kgs="1001")))
+        self.assertEqual(self.client.post("/production-entries/new/", entry).status_code, 302)
+        self.assertEqual((page()["bale_total"], page()["stages"][0][1]), (700, 300))
+        self.assertEqual((page("?as_of=2026-12-14")["bale_total"], page("?as_of=2026-12-14")["stages"][0][1]), (1000, 0))
+        self.assertEqual(self.client.get("/").context["stock"][0][2], 700)
+        self.assertContains(self.client.get("/inventory/"), "Used in production -300")
+        self.client.post("/production-entries/new/", dict(entry, processing_kgs="", spinning_kgs="90", autoconer_kgs="80"))
+        self.assertEqual(page()["stages"], [("Process stock", 300), ("Autoconer stock", 0)])
+        self.assertEqual(self.stock()[0], [("50s", 3780, 50)])         # the Autoconer Kgs are single yarn
+        made = ProductionEntry.objects.get(spinning_kgs=90)        # changed on its page, as a user does
+        self.client.post(f"/production-entries/{made.pk}/edit/",
+                         dict(entry, processing_kgs="", spinning_kgs="4000", autoconer_kgs="10", change_reason="x"))
+        self.assertEqual(page()["stages"], [("Process stock", 300), ("Autoconer stock", (111 + 4000) - 300 - (3700 + 10))])
+        ProductionEntry.objects.get(spinning_kgs=4000).delete()
+        made = ProductionEntry.objects.get(processing_kgs=300)
+        self.client.post(f"/production-entries/{made.pk}/edit/", dict(entry, processing_kgs="250", change_reason="x"))
+        self.assertEqual((page()["bale_total"], page()["stages"][0][1]), (750, 250))
+        self.client.post(f"/production-entries/{made.pk}/delete/", {"change_reason": "x"})
+        self.assertEqual((page()["bale_total"], page()["stages"][0][1]), (1000, 0))
+        for kind in ("xlsx", "pdf", "csv"):
+            self.assertEqual(self.client.get("/inventory/?export=" + kind).status_code, 200)
+
+    def test_one_sales_graph_for_all_units(self):
+        from core.models import Unit
+        Unit.objects.create(code="U2", name="Unit 2")
+        User.objects.get(username="admin").profile.units.set(Unit.objects.all())
+        self.client.post("/sales-record/new/", self.sale)
+        self.client.post("/sales-record/new/", dict(self.sale, invoice="T-2", unit="U2", kgs="60", override_reason="x"))
+        page = self.client.get("/sales-record/?date_from=2026-12-14&date_to=2026-12-16")
+        self.assertContains(page, 'id="salesChart"', count=1)
+        got = lambda page: [(u["no"], u["slot"], [p[1] for p in u["points"]]) for u in page.context["charts"]["units"]]
+        self.assertEqual(got(page), [("1", 0, [None, 40, None]), ("2", 1, [None, 60, None])])
+        self.assertEqual(got(self.client.get("/sales-record/?unit=U2&date_from=2026-12-15&date_to=2026-12-15")), [("2", 1, [60])])    # keeps its colour
+        self.assertNotContains(self.client.get("/sales-record/?date_to=2020-01-01"), 'id="salesChart"')

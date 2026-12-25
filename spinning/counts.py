@@ -1,5 +1,5 @@
-"""One list of yarn counts for every page. New counts are added only in Production entries and Doubling (with
-"+ Add"); Sales, Conversion and the other pages choose from that list.
+"""One list of yarn counts for every page. New counts are added only in Production entries, Doubling and
+Conversion (with "+ Add"); Sales and the other pages choose from that list.
 
 Pages other than Production store the count as text, so the list is offered there through a plain dropdown. The
 count an old entry already has stays in its dropdown, even when it is not in the list.

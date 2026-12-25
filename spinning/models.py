@@ -28,6 +28,9 @@ class ProductionEntry(models.Model):
     # unit and count are stored as the code / name itself, so the table is readable on its own
     unit = models.ForeignKey(Unit, to_field="code", db_column="unit", on_delete=models.PROTECT, related_name="+")
     count = models.ForeignKey(YarnCount, to_field="name", db_column="count", on_delete=models.PROTECT, related_name="+")
+    # may be left empty; entries made before the column was added have none
+    processing_kgs = models.DecimalField("Processing Kgs", max_digits=14, decimal_places=3, null=True, blank=True,
+                                         validators=[MinValueValidator(Decimal("0"))])
     spinning_kgs = models.DecimalField("Spinning Kgs", max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0"))])
     autoconer_kgs = models.DecimalField("Autoconer Kgs", max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0"))])
     bags = models.PositiveIntegerField("Bags")
@@ -42,8 +45,8 @@ class ProductionEntry(models.Model):
         return f"{self.date:%d-%m-%Y} - {self.count_id}"
 
     def clean(self):
-        if not any((self.spinning_kgs, self.autoconer_kgs, self.bags)) and None not in (self.spinning_kgs, self.autoconer_kgs, self.bags):
-            raise ValidationError("Enter Spinning Kgs, Autoconer Kgs or Bags. All three cannot be 0.")
+        if not any((self.processing_kgs, self.spinning_kgs, self.autoconer_kgs, self.bags)) and None not in (self.spinning_kgs, self.autoconer_kgs, self.bags):
+            raise ValidationError("Enter Processing Kgs, Spinning Kgs, Autoconer Kgs or Bags. All of them cannot be 0.")
 
 
 class WastageDepartment(models.Model):

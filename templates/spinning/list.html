@@ -13,12 +13,12 @@
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
-  <thead><tr><th>Date</th><th>Unit</th><th>Count</th><th class="num">Spinning Kgs</th><th class="num">Autoconer Kgs</th><th class="num">Bags</th><th>Remarks</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.count_id }}</td><td class="num">{{ o.spinning_kgs|num }}</td><td class="num">{{ o.autoconer_kgs|num }}</td><td class="num">{{ o.bags|num }}</td><td>{{ o.remarks }}</td>
+  <thead><tr><th>Date</th><th>Unit</th><th>Count</th><th class="num">Processing Kgs</th><th class="num">Spinning Kgs</th><th class="num">Autoconer Kgs</th><th class="num">Bags</th><th>Remarks</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.count_id }}</td><td class="num">{{ o.processing_kgs|num }}</td><td class="num">{{ o.spinning_kgs|num }}</td><td class="num">{{ o.autoconer_kgs|num }}</td><td class="num">{{ o.bags|num }}</td><td>{{ o.remarks }}</td>
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'production_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'production_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
-  {% if page.object_list %}<tr class="total"><td colspan="3">Total ({{ page.paginator.count }} records)</td><td class="num">{{ totals.spinning|num }}</td><td class="num">{{ totals.autoconer|num }}</td><td class="num">{{ totals.bags|num }}</td><td></td>{% if can_edit %}<td></td>{% endif %}</tr>{% endif %}
+  {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
+  {% if page.object_list %}<tr class="total"><td colspan="3">Total ({{ page.paginator.count }} records)</td><td class="num">{{ totals.processing|default:0|num }}</td><td class="num">{{ totals.spinning|num }}</td><td class="num">{{ totals.autoconer|num }}</td><td class="num">{{ totals.bags|num }}</td><td></td>{% if can_edit %}<td></td>{% endif %}</tr>{% endif %}
   </tbody></table></div>
   {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
 </div>

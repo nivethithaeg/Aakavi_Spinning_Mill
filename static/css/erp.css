@@ -280,6 +280,16 @@ a.dash-row[href]:hover .grow { color: var(--link); }
 .chart .dot { fill: var(--surface); stroke: var(--c-blue); stroke-width: 2.5; }
 .chart-tip { position: absolute; display: none; z-index: 5; pointer-events: none; transform: translate(-50%, -125%); white-space: nowrap;
   padding: .35rem .6rem; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: .76rem; font-weight: 700; }
+/* a colour for each unit, told apart by colour-blind readers too; the legend and the hover box name them */
+:root { --u0: #1890b8; --u1: #d97212; --u2: #6c5ce7; --u3: #64748b; }
+[data-bs-theme="dark"] { --u0: #22a5bb; --u1: #d9822b; --u2: #8f7cf0; --u3: #94a3b8; }
+.chart .bar.u0 { fill: var(--u0); } .chart .bar.u1 { fill: var(--u1); } .chart .bar.u2 { fill: var(--u2); } .chart .bar.u3 { fill: var(--u3); }
+i.u0 { background: var(--u0); } i.u1 { background: var(--u1); } i.u2 { background: var(--u2); } i.u3 { background: var(--u3); }
+.unit-legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 8px; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.unit-legend b { color: var(--ink); }
+.unit-legend i, .chart-tip-list i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 3px; }
+.chart .band { fill: var(--hover); }
+.chart-tip-list { transform: translate(-50%, 0); background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-weight: 600; line-height: 1.6; box-shadow: 0 6px 18px -10px rgba(0,0,0,.4); }
 .hbar { height: 6px; min-width: 60px; overflow: hidden; border-radius: 3px; background: var(--line-soft); }
 .hbar > span { display: block; height: 100%; border-radius: 3px; background: var(--c-blue); }
 
@@ -390,6 +400,12 @@ a.dash-row[href]:hover .grow { color: var(--link); }
 .dash-alert:hover { border-color: var(--c, var(--c-amber)); color: var(--ink); }
 .dash-alert.more { --c: var(--c-blue); font-weight: 700; }
 
+/* Inventory stock: single yarn, double yarn and bales, a card each */
+.stock-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
+.stock-unit { margin-top: 12px; padding: 0 4px 2px; font-size: .74rem; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--line-soft); }
+.stock-cards .sub + .tile-row { margin-top: 12px; }
+.stock-none { margin: 12px 4px 0; font-size: .8rem; color: var(--muted); }
+@media (max-width: 991.98px) { .stock-cards { grid-template-columns: minmax(0, 1fr); gap: .7rem; } }
 .dash-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 @media (min-width: 1800px) { .dash-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .kpi { overflow: hidden; padding: 16px 18px 14px 20px; }
@@ -868,3 +884,12 @@ a.tile-row[href]:hover .grow { color: var(--link); }
   .login-change .card-footer .btn { flex: 1 1 0; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .login-change .input-group > .form-control { font-size: 16px; }   /* stops phones zooming in on tap */
 }
+
+/* a total worked out by the page, not typed: readable in light and dark */
+.form-control.total-box, .form-control.total-box:focus { background: var(--hover); color: var(--ink); }
+
+/* Daily attendance entry: the total spindles in the corner */
+.spindles { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.spindles .form-control { width: 130px; text-align: right; font-weight: 700; }
+.spindles .errorlist { flex-basis: 100%; margin: 0; text-align: right; }
+.spindles [hidden] { display: none; }

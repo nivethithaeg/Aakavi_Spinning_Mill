@@ -33,7 +33,7 @@ ACTIONS = {
 }
 # deleted entries of these apps can be brought back; the lines of an entry come back with it
 RESTORABLE_APPS = {"sales", "purchase", "spinning", "stock_transfer", "doubling", "conversion", "expenses", "daily_quality",
-                   "machine_maintenance"}
+                   "machine_maintenance", "electricity", "daily_attendance"}
 LINES = {"machine_maintenance.MaintenanceEntry": ("machine_maintenance.MaintenanceLine", "entry")}
 GROUPS = {  # filter choice -> action codes
     "login": ("LOGIN", "LOGOUT", "LOGIN_FAILED"),
@@ -121,6 +121,8 @@ def restore_entry(request, pk):
     try:
         with transaction.atomic():
             obj = _bring_back(entry)
+            if entry.model == "sales.SalesRecord" and stock.duplicates(obj):
+                raise ValidationError("invoice")
             line_model, parent = LINES.get(entry.model, (None, None))
             if line_model:      # deleted together with the entry, in the same request
                 around = datetime.timedelta(seconds=30)

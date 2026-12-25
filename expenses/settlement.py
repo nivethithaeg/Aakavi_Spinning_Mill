@@ -98,7 +98,7 @@ def balances(as_of=FAR, exclude=None):
             for b in mine:
                 left = b.take(left)
             if left:
-                other.append(Bill(x, x.name, f"Advance {'received' if kind == RECEIPT else 'paid'} {x.date:%d-%m-%Y}", left))
+                other.append(Bill(x, x.name, f"Excess {kind.lower()} {x.date:%d-%m-%Y}", left))
     return sides
 
 

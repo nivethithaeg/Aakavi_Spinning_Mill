@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>
+  <div class="spindles">
+    <label class="fw-semibold" for="{{ field.id_for_label }}">Total spindles</label>
+    <form method="post" id="spindlesForm" action="{% if saved %}{% url 'total_spindles_edit' saved.pk %}{% else %}{% url 'daily_attendance' %}{% endif %}">{% csrf_token %}{{ field }}</form>
+    {% if can_edit %}<button class="btn btn-sm btn-primary no-print" form="spindlesForm" id="spindlesSave">Save</button>
+    {% if saved %}<button type="button" class="btn btn-sm btn-link no-print" id="spindlesCancel" hidden>Cancel</button>
+    <button type="button" class="btn btn-sm btn-outline-primary no-print" id="spindlesEdit" hidden>Edit</button>
+    {% if can_delete %}<form method="post" action="{% url 'total_spindles_delete' saved.pk %}" id="spindlesDelete" class="no-print" data-confirm="Delete {{ saved }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Delete</button></form>{% endif %}{% endif %}{% endif %}
+    {{ field.errors }}
+  </div></div>
+<div class="text-end mb-2">{% include "core/_export.html" %}</div>
+{% for t in tables %}<div class="card mb-3"{% if t.has_unit %} id="mill-staff" style="scroll-margin-top:80px"{% endif %}>
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2"><b>{{ t.title }}</b>
+    <div class="d-flex align-items-center gap-2 no-print">
+    {% if t.has_unit %}<form method="get" action="#mill-staff" class="d-flex align-items-center gap-2"><label class="small mb-0" for="f_unit">Unit</label>
+      <select id="f_unit" name="unit" class="form-select form-select-sm" style="width:90px" onchange="this.form.submit()"><option value="">All</option>{% for code, no in units %}<option value="{{ code }}"{% if code == unit %} selected{% endif %}>{{ no }}</option>{% endfor %}</select></form>{% endif %}
+    {% if can_edit %}<a href="{{ t.new_url }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New entry</a>{% endif %}</div></div>
+  <div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0" aria-label="{{ t.title }}">
+  <thead><tr><th class="num">S.No</th><th>Name</th>{% if t.has_unit %}<th>Unit</th>{% endif %}<th class="num">Salary</th>{% if t.per_spindle %}<th class="num">Salary per spindle</th>{% endif %}{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for o, per, edit_url, delete_url in t.rows %}<tr><td class="num">{{ forloop.counter }}</td><td>{{ o.name }}</td>{% if t.has_unit %}<td>{{ o.unit_no|default:"-" }}</td>{% endif %}<td class="num">{{ o.salary|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if per is None %}-{% else %}{{ per|num:3 }}{% endif %}</td>{% endif %}
+    {% if can_edit %}<td class="text-nowrap no-print"><a href="{{ edit_url }}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
+      {% if can_delete %}<form method="post" action="{{ delete_url }}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No {{ t.title|lower }}{% if t.has_unit and unit %} in this unit{% else %} yet{% endif %}.</td></tr>{% endfor %}
+  {% if t.rows %}<tr class="total"><td></td><td>Total</td>{% if t.has_unit %}<td></td>{% endif %}<td class="num">{{ t.total|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if t.total_per is None %}-{% else %}{{ t.total_per|num:3 }}{% endif %}</td>{% endif %}{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
+  </tbody></table></div>
+  {% if t.per_spindle and t.rows and not saved %}<div class="card-footer small text-muted">Enter the Total spindles to see the salary per spindle.</div>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // saved: the box is locked until Edit
+  var input = document.getElementById("id_spindles"), edit = document.getElementById("spindlesEdit"),
+      save = document.getElementById("spindlesSave"), cancel = document.getElementById("spindlesCancel"),
+      del = document.getElementById("spindlesDelete");
+  function lock(on) {
+    input.readOnly = on;
+    input.classList.toggle("total-box", on);
+    if (!edit) return;
+    edit.hidden = !on; save.hidden = cancel.hidden = on;
+    if (del) del.hidden = !on;
+  }
+  if (!save) return lock(true);
+  if (!edit) return;
+  lock({{ field.errors|yesno:"false,true" }});
+  edit.addEventListener("click", function () { lock(false); input.focus(); input.select(); });
+  cancel.addEventListener("click", function () { input.value = "{{ saved.spindles|default_if_none:''|stringformat:'s' }}"; lock(true); });
+})();
+</script>{% endblock %}

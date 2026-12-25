@@ -47,6 +47,7 @@ MODULES = {
     "accounts": "Receivables / Payables",
     "quality": "Quality / Lab",
     "maintenance": "Machine Maintenance",
+    "electricity": "Electricity",
     "reports": "Reports",
     "finance_reports": "Financial Reports",
     "costing": "Costing",

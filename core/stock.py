@@ -1,12 +1,12 @@
-"""Stock movements of yarn and bales, worked out live from the entries of the other pages. The Inventory page, the Stock
-movement page, the dashboard, the alerts and the check of a new entry all add up these same movements.
+"""Stock movements of yarn and bales, worked out live from the entries of the other pages. The Inventory page,
+the dashboard, the alerts and the check of a new entry all add up these same movements.
 
 Single yarn  in : Production entries, Conversion received, Purchase orders of "Single yarn stock"
              out: Doubling issued (by issued count), Sales
 Double yarn  in : Doubling received (by received count, else the issued count), Purchase orders of "Double yarn stock"
              out: Sales
 Bales        in : Purchase orders of "Material payable", Transfers in
-             out: Conversion issued, Transfers out
+             out: Production entries (Processing Kgs), Conversion issued, Transfers out
 
 A sale does not say single or double: it comes off the yarn its unit has of that count. When the unit has both or
 neither, a ply count such as 2/50 is double yarn and any other count single yarn. Sales of the category Wastage and old
@@ -16,10 +16,8 @@ import datetime
 import re
 from collections import namedtuple
 from decimal import Decimal
-from urllib.parse import urlencode
 
 from django.db.models import Q
-from django.urls import reverse
 from django.utils import timezone
 
 from conversion.models import ConversionRecord
@@ -30,7 +28,7 @@ from spinning.models import ProductionEntry
 from stock_transfer.models import Transfer, TransferCategory
 
 from .grouping import name_key
-from .models import audit, full_control, get_profile
+from .models import Unit, audit, full_control, get_profile
 
 ZERO = Decimal("0")
 SINGLE, DOUBLE, BALE = "single", "double", "bale"
@@ -64,7 +62,8 @@ def _inward(o):
                     Decimal(str(kgs or 0)), bags or 0, module, url, o.pk)
 
     if isinstance(o, ProductionEntry):
-        found = [move(SINGLE, o.count_id, "Production", "", "", o.autoconer_kgs, o.bags, "production", "production_edit")]
+        found = [move(SINGLE, o.count_id, "Production", "", "", o.autoconer_kgs, o.bags, "production", "production_edit"),
+                 move(BALE, "", "Used in production", "", "", -(o.processing_kgs or 0), 0, "production", "production_edit")]
     elif isinstance(o, ConversionRecord):
         found = [move(SINGLE, o.count, "Conversion received", o.name, f"DC {o.dc_no}", o.received_kgs, o.received_bags,
                       "conversion", "conversion_edit"),
@@ -141,11 +140,6 @@ def balances(found):
     return out
 
 
-def movement_url(unit, kind, count="", as_of=None):
-    params = {"unit": unit, "kind": kind, **({"count": count} if count else {}), **({"as_of": as_of} if as_of else {})}
-    return f"{reverse('stock_movement')}?{urlencode(params)}"
-
-
 # ------------------------------------------------------------------ checks before an entry is saved
 def _kg(value):
     return f"{value:,.3f}".rstrip("0").rstrip(".")
@@ -173,10 +167,22 @@ def _duplicate(rec, old, field, label, who="name", **match):
             f"{other.date:%d-%m-%Y}."] if other else []
 
 
+def _same_invoice(rec, old=None):
+    """A sales invoice number is used once in a financial year, whatever the unit."""
+    number = (rec.invoice or "").strip()
+    if old and (old.invoice or "").strip().casefold() == number.casefold() and _year(old.date) == _year(rec.date):
+        return []
+    other = SalesRecord.objects.filter(date__range=_year(rec.date), invoice__iexact=number).exclude(pk=rec.pk).order_by("date").first()
+    if not other:
+        return []
+    where = f", unit {_unit_no(other.unit_id)}" if other.unit_id else ""
+    return [f"Invoice Number {number} is already used: {other.name}, {other.date:%d-%m-%Y}{where}. Enter another number."]
+
+
 def duplicates(rec, old=None):
     """The Invoice Number (Sales) or DC No. (Doubling, Conversion) already used by another entry."""
     if isinstance(rec, SalesRecord):
-        return _duplicate(rec, old, "invoice", "Invoice Number")
+        return _same_invoice(rec, old)
     if isinstance(rec, (DoublingRecord, ConversionRecord)) and rec.issued_kgs:
         # a row with only received kgs may repeat the DC No. of its dispatch
         return _duplicate(rec, old, "dc_no", "DC No.", issued_kgs__gt=0)
@@ -247,9 +253,20 @@ def may_override(user):
 
 def allowed(request, form):
     """Called with a valid form. Problems stop the save, unless the administrator (or a user with "allow negative
-    stock") gives a reason; saved() then writes the reason into the Activity log."""
+    stock") gives a reason; saved() then writes the reason into the Activity log. A sales invoice number used twice is
+    never saved, by anyone."""
+    form.override_note, form.repeated = "", ""
+    if isinstance(form.instance, SalesRecord):
+        # one sale is checked at a time, or a double click on Save would pass the check twice
+        list(Unit.objects.select_for_update(no_key=True).order_by("pk").values_list("pk", flat=True))
     found = problems(form.instance)
-    form.override_note = ""
+    if isinstance(form.instance, SalesRecord):
+        rec = form.instance
+        repeated = duplicates(rec, SalesRecord.objects.filter(pk=rec.pk).first() if rec.pk else None)
+        if repeated:
+            form.repeated = repeated[0]         # shown in an alert box too (sales/form.html)
+            form.add_error("invoice", form.repeated)
+            return False
     if not found:
         return True
     reason = " ".join(request.POST.get("override_reason", "").split())

@@ -13,7 +13,7 @@ from .cached import cached
 from .exports import export
 from .inventory import PER_BAG, stock_now
 from .models import Unit, has_perm, user_unit_ids
-from .stock import BALE, KINDS, movement_url, shortages
+from .stock import BALE, KINDS, shortages
 
 NORMS = [("doubling", "Doubling Wastage", DOUBLING_NORM), ("conversion", "Conversion Wastage", CONVERSION_NORM)]
 
@@ -36,7 +36,7 @@ def _alerts(user):
             short += [f"{bags:,} {'bales' if kind == BALE else 'bags'}"] if bags < 0 else []
             found.append(("serious", "Stock below zero", f"Unit {unit_no(unit)}, {KINDS[kind].lower()} {count}".rstrip()
                           + f": {' and '.join(short)}. An entry that brought it in is missing, or a unit or count is wrong.",
-                          movement_url(unit, kind, count)))
+                          reverse("inventory")))
         for unit, s in stock_now(user_unit_ids(user), timezone.localdate()):
             found += [("serious", "Stock below zero", f"Unit {unit_no(unit)}, {m.lower()}: {s[m].value.normalize():,f}. A purchase or a "
                        "transfer is missing.", reverse("inventory")) for m in PER_BAG if s[m].value < 0]

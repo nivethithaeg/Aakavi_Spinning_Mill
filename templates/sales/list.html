@@ -19,13 +19,12 @@
 </div></form>
 {% include "core/_name_chosen.html" %}
 {% if charts.units %}
-<div class="row g-2 mb-2">
-  {% for c in charts.units %}
-  <div class="col-12 col-md-6 col-xl-4"><div class="card h-100">
-    <div class="card-header d-flex justify-content-between"><span>Unit {{ c.no }} · Kgs sold per {{ charts.daily|yesno:"day,month" }}</span><span class="small text-muted">{{ c.kgs|num }} kg · ₹{{ c.amount|num:2 }}</span></div>
-    <div class="card-body py-1">{% if c.entries %}<div class="chart" id="sales_{{ forloop.counter }}"></div>{% else %}<div class="text-center text-muted small py-5">No sales.</div>{% endif %}</div>
-  </div></div>
-  {% endfor %}
+<div class="card mb-2">
+  <div class="card-header">Kgs sold per {{ charts.daily|yesno:"day,month" }}</div>
+  <div class="card-body py-2">
+    <div class="unit-legend">{% for c in charts.units %}<span><i class="u{{ c.slot }}"></i>Unit {{ c.no }} <b>{{ c.kgs|num }} kg</b> · ₹{{ c.amount|num:2 }}</span>{% endfor %}</div>
+    {% if charts.entries %}<div class="chart" id="salesChart"></div>{% else %}<div class="text-center text-muted small py-5">No sales.</div>{% endif %}
+  </div>
 </div>
 {% endif %}
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
@@ -43,18 +42,18 @@
 </div>
 {% endblock %}
 {% block scripts %}
-{% if charts.units %}{{ charts.units|json_script:"salesData" }}
+{% if charts.entries %}{{ charts.units|json_script:"salesData" }}
 <script>
-// One y-scale for every unit, so the bars compare across the charts
 (function () {
-  var charts = JSON.parse(document.getElementById("salesData").textContent);
-  var max = Math.max.apply(null, [0].concat.apply([], charts.map(function (c) { return c.points.map(function (p) { return p[1] || 0; }); })));
-  charts.forEach(function (c, i) {
-    var el = document.getElementById("sales_" + (i + 1));
-    if (!el) return;
-    ERPChart.render(el, c.points, {kind: "bar", unit: "kg", max: max,
-      label: "Unit " + c.no + " kgs sold: " + c.points.map(function (p) { return p[0] + " " + (p[1] == null ? "no sales" : p[1] + " kg"); }).join(", ")});
-  });
+  var units = JSON.parse(document.getElementById("salesData").textContent), el = document.getElementById("salesChart");
+  function draw() {
+    ERPChart.groups(el, units[0].points.map(function (p) { return p[0]; }), units.map(function (u) {
+      return {name: "Unit " + u.no, slot: u.slot, values: u.points.map(function (p) { return p[1]; })};
+    }), {unit: "kg", label: "Kgs sold of each unit"});
+  }
+  var width = el.clientWidth;
+  draw();
+  window.addEventListener("resize", function () { if (el.clientWidth !== width) { width = el.clientWidth; draw(); } });
 })();
 </script>{% endif %}
 {% endblock %}

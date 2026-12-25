@@ -27,8 +27,8 @@ def used_names():
     from doubling.models import DoublingRecord, DoublingWastage
     from expenses.models import Expense, PaymentReceipt
     from purchase.models import Supplier
-    from sales.models import SalesRecord
-    sources = [(SalesRecord, "name"), (DoublingRecord, "name"), (ConversionRecord, "name"), (DoublingWastage, "name"),
+    from sales.models import PendingOrder, SalesRecord
+    sources = [(SalesRecord, "name"), (PendingOrder, "name"), (DoublingRecord, "name"), (ConversionRecord, "name"), (DoublingWastage, "name"),
                (ConversionWastage, "name"), (PackagingMaterial, "conversion_name"), (PaymentReceipt, "name"),
                (Expense, "payee"), (Supplier, "name")]
     for model, field in sources:

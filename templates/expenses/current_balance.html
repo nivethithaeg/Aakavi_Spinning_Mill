@@ -10,6 +10,10 @@
       <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span>{{ field }}</div>{{ field.errors }}</div>
     </div>
     {% endfor %}
+    <div class="row g-2 align-items-center mb-2">
+      <label class="col-5 col-form-label fw-semibold" for="cashTotal">Cash <span class="small text-muted fw-normal">HO + Mill</span></label>
+      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span><input id="cashTotal" class="form-control form-control-sm total-box fw-bold" value="{% if saved %}{{ saved.cash }}{% endif %}" readonly tabindex="-1"></div></div>
+    </div>
     {% if saved %}
     <div class="small text-muted mt-2"><i class="bi bi-lock bal-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
     {% elif not can_enter %}
@@ -24,11 +28,11 @@
 <div class="card mb-3" style="max-width:720px">
   <div class="card-header d-flex justify-content-between"><b>Current balance</b><span class="small text-muted">As on {{ today|date:"d-m-Y" }}</span></div>
   <div class="table-responsive"><table class="table table-sm align-middle mb-0 bal-table">
-    <thead><tr><th></th><th class="num"><i class="bi bi-bank me-1"></i>Bank Transfer Rs</th><th class="num"><i class="bi bi-cash-stack me-1"></i>Cash Rs</th></tr></thead><tbody>
+    <thead><tr><th></th><th class="num"><i class="bi bi-bank me-1"></i>Bank Rs</th><th class="num"><i class="bi bi-cash-stack me-1"></i>Cash Rs</th></tr></thead><tbody>
     {% for label, sign, vals in data.rows %}<tr class="{% if sign == "+" %}sign-plus{% elif sign == "-" %}sign-minus{% else %}sign-base{% endif %}"><td>{% if sign %}<span class="sign">{% if sign == "-" %}−{% else %}+{% endif %}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
     <tr class="total fw-bold"><td>= Current balance</td>{% for v in data.total %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
   </tbody></table></div>
-  <div class="card-footer small text-muted">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank Transfer.{% if data.sales_without_mode %}
+  <div class="card-footer small text-muted">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank.{% if data.sales_without_mode %}
     <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ data.sales_without_mode }} paid sales record{{ data.sales_without_mode|pluralize }} without a mode {{ data.sales_without_mode|pluralize:"is,are" }} not counted.</span>{% endif %}</div>
 </div>
 {% endif %}
@@ -65,3 +69,13 @@
   </tbody></table></div>
 </div>
 {% endblock %}
+{% block scripts %}<script>
+(function () {
+  var ho = document.getElementById("id_cash_ho"), mill = document.getElementById("id_cash_mill"), cash = document.getElementById("cashTotal");
+  if (!ho || !mill || ho.disabled) return;      // entered already: the saved total is shown
+  function total() { cash.value = ho.value || mill.value ? ((parseFloat(ho.value) || 0) + (parseFloat(mill.value) || 0)).toFixed(2) : ""; }
+  ho.addEventListener("input", total);
+  mill.addEventListener("input", total);
+  total();
+})();
+</script>{% endblock %}

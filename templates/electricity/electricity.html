@@ -1,0 +1,78 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>{% include "core/_export.html" %}</div>
+<form method="post" action="{{ request.path }}" id="electricityForm" data-new="{% url 'electricity' %}">{% csrf_token %}
+  <div class="card mb-3" style="max-width:620px"><div class="card-body">
+    <div class="row g-2 align-items-center mb-3">
+      <label class="col-sm-6 col-form-label fw-semibold" for="overall">Overall consumptions till date:</label>
+      <div class="col-sm-6"><input id="overall" class="form-control total-box fw-bold text-end" readonly tabindex="-1" aria-live="polite">
+        <div class="form-text" id="overallNote"></div></div>
+    </div>
+    {{ form.non_field_errors }}
+    <div class="row g-2 align-items-center mb-2">
+      <label class="col-sm-6 col-form-label fw-semibold" for="{{ form.date.id_for_label }}">Date{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
+      <div class="col-sm-6">{{ form.date }}{{ form.date.errors }}</div>
+    </div>
+    <div id="unitBoxes" hidden>
+      {% for field in unit_fields %}
+      <div class="row g-2 align-items-center mb-2">
+        <label class="col-sm-6 col-form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
+        <div class="col-sm-6">{{ field }}{{ field.errors }}</div>
+      </div>
+      {% endfor %}
+      {% if can_edit %}<div class="text-end mt-3"><button class="btn btn-primary" id="saveElectricity">Save</button></div>{% endif %}
+    </div>
+    <div class="small text-muted" id="pickDate">Select a date to {% if can_edit %}enter{% else %}see{% endif %} Unit 1, Unit 2 and Unit 3.</div>
+  </div></div>
+</form>
+<div class="card mb-3" style="max-width:900px"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0">
+  <thead><tr><th>Date</th><th class="num">Unit 1</th><th class="num">Unit 2</th><th class="num">Unit 3</th><th class="num">Total</th><th class="num">Overall till date</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for e in entries %}<tr><td class="text-nowrap">{{ e.date|num }}</td><td class="num">{{ e.unit_1|num }}</td><td class="num">{{ e.unit_2|num }}</td><td class="num">{{ e.unit_3|num }}</td><td class="num fw-bold">{{ e.total|num }}</td><td class="num">{{ e.till_date|num }}</td>
+    {% if can_edit %}<td class="no-print text-nowrap"><a class="btn btn-sm btn-outline-primary py-0" href="?date={{ e.date|date:'Y-m-d' }}">Edit</a>
+      {% if can_delete %}<form method="post" action="{% url 'electricity_delete' e.pk %}" class="d-inline" data-confirm="Delete {{ e }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">No entries yet.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{{ saved|json_script:"electricitySaved" }}
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // the boxes open with the selected date; the overall box is filled once all three units are there
+  var form = document.getElementById("electricityForm"), date = document.getElementById("id_date"),
+      boxes = document.getElementById("unitBoxes"), pick = document.getElementById("pickDate"),
+      overall = document.getElementById("overall"), note = document.getElementById("overallNote"),
+      units = ["id_unit_1", "id_unit_2", "id_unit_3"].map(function (id) { return document.getElementById(id); }),
+      saved = JSON.parse(document.getElementById("electricitySaved").textContent), shown = null;
+  function sum(values) { return values.reduce(function (a, v) { return a + (parseFloat(v) || 0); }, 0); }
+  function text(v) { return v.toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+  function upTo(day, itself) {      // the saved consumption before the day (and of the day itself)
+    return sum(saved.filter(function (e) { return !day || e.date < day || (itself && e.date === day); }).map(function (e) { return sum(e.units); }));
+  }
+  function total() {
+    var day = date.value;
+    if (!day || units[0].disabled) {
+      overall.value = saved.length ? text(upTo(day, true)) : "";
+      note.textContent = "";
+      return;
+    }
+    var full = units.every(function (u) { return u.value.trim() !== "" && !isNaN(parseFloat(u.value)); }),
+        before = upTo(day, false), now = sum(units.map(function (u) { return u.value; }));
+    overall.value = full ? text(before + now) : "";
+    note.textContent = full ? "This date " + text(now) + (before ? " + dates before it " + text(before) : "") : "Enter Unit 1, Unit 2 and Unit 3.";
+  }
+  function open(keep) {
+    var day = date.value, entry = saved.find(function (e) { return e.date === day; });
+    boxes.hidden = !day;
+    pick.hidden = !!day;
+    if (!keep) {
+      if (entry) units.forEach(function (u, i) { u.value = parseFloat(entry.units[i]); });
+      else if (shown || units[0].disabled) units.forEach(function (u) { u.value = ""; });      // not the figures of the other date
+      form.action = entry ? entry.url : form.dataset.new;
+      shown = entry;
+    }
+    total();
+  }
+  date.addEventListener("change", function () { open(false); });
+  units.forEach(function (u) { u.addEventListener("input", total); });
+  open({{ form.is_bound|yesno:"true,false" }});
+})();
+</script>{% endblock %}

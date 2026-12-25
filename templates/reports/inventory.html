@@ -8,20 +8,35 @@
   <div class="col-auto"><label class="form-label small mb-0" for="f_as_of">As on date</label><input id="f_as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Show</button> <a href="?" class="btn btn-sm btn-link">Today</a></div>
 </div></form>
+<div class="stock-cards">
+  {% for c in yarn_cards %}<section class="tile kpi" style="--accent:var(--c-{{ c.color }})" aria-label="{{ c.title }}">
+    <div class="label">{{ c.title }}</div>
+    <div class="value{% if c.bags|neg %} text-danger{% endif %}">{{ c.bags|num:0 }}<small>bags</small></div>
+    <div class="sub">all units</div>
+    {% for unit, lines in c.units %}<div class="stock-unit">Unit {{ unit }}</div>
+    {% for count, kgs, bags in lines %}<div class="tile-row"><span class="grow">{{ count }}</span><b{% if bags|neg %} class="text-danger"{% endif %}>{{ bags|num:0 }} bags</b></div>{% endfor %}{% empty %}<p class="stock-none">No {{ c.title|lower }}.</p>{% endfor %}
+  </section>{% endfor %}
+  <section class="tile kpi" style="--accent:var(--c-orange)" aria-label="Bale stock">
+    <div class="label">Bale stock</div>
+    <div class="value{% if bale_total|neg %} text-danger{% endif %}">{{ bale_total|num }}<small>kg</small></div>
+    <div class="sub">all units</div>
+    {% for unit, s, packaging, wastes, bought in rows %}{% if s.bale.parts %}<div class="tile-row"><span class="grow">Unit {{ unit }}</span><div class="text-end">{% include "reports/_stock.html" with stock=s.bale %}</div></div>{% endif %}{% endfor %}
+  </section>
+</div>
 <div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover">
-  <thead><tr><th rowspan="2">Unit</th><th rowspan="2" class="num">Bale stock</th><th colspan="2" class="text-center">Single yarn stock</th><th colspan="{{ materials|length }}" class="text-center">Packaging material stock</th><th colspan="2" class="text-center">Double yarn stock</th><th colspan="{{ wastage_labels|length }}" class="text-center">Wastage (kgs)</th>{% if others %}<th colspan="{{ others|length }}" class="text-center">Other purchases</th>{% endif %}</tr>
-    <tr><th>Count</th><th class="num">Bag</th>{% for m in materials %}<th class="num">{{ m }}</th>{% endfor %}<th>Count</th><th class="num">Bag</th>{% for w in wastage_labels %}<th class="num">{{ w|cut:" wastage" }}</th>{% endfor %}{% for c in others %}<th class="num">{{ c }}</th>{% endfor %}</tr></thead><tbody>
+  <thead><tr><th rowspan="2">Unit</th><th colspan="{{ materials|length }}" class="text-center">Packaging material stock</th><th colspan="{{ wastage_labels|length }}" class="text-center">Wastage (kgs)</th>{% if others %}<th colspan="{{ others|length }}" class="text-center">Other purchases</th>{% endif %}</tr>
+    <tr>{% for m in materials %}<th class="num">{{ m }}</th>{% endfor %}{% for w in wastage_labels %}<th class="num">{{ w|cut:" wastage" }}</th>{% endfor %}{% for c in others %}<th class="num">{{ c }}</th>{% endfor %}</tr></thead><tbody>
   {% for unit, s, packaging, wastes, bought in rows %}<tr><td>{{ unit }}</td>
-    <td class="num">{% include "reports/_stock.html" with stock=s.bale %}</td>
-    <td>{% for count, kgs, bags in s.yarn %}<div class="text-nowrap"><a href="{% url 'stock_movement' %}?unit={{ s.code }}&amp;kind=single&amp;count={{ count|urlencode }}&amp;as_of={{ as_of|date:'Y-m-d' }}" title="See what came in and went out">{{ count }}</a>: <span class="small {% if kgs|neg %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
-    <td class="num">{% for count, kgs, bags in s.yarn %}<div{% if bags|neg %} class="text-danger fw-bold"{% endif %}>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.yarn|length > 1 %}<div class="fw-semibold border-top">{{ s.yarn_bags|num:0 }}</div>{% endif %}</td>
     {% for p in packaging %}<td class="num">{% include "reports/_stock.html" with stock=p %}</td>{% endfor %}
-    <td>{% for count, kgs, bags in s.double %}<div class="text-nowrap"><a href="{% url 'stock_movement' %}?unit={{ s.code }}&amp;kind=double&amp;count={{ count|urlencode }}&amp;as_of={{ as_of|date:'Y-m-d' }}" title="See what came in and went out">{{ count }}</a>: <span class="small {% if kgs|neg %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ kgs|num }} kg</span></div>{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
-    <td class="num">{% for count, kgs, bags in s.double %}<div{% if bags|neg %} class="text-danger fw-bold"{% endif %}>{{ bags|num:0 }}</div>{% empty %}0{% endfor %}{% if s.double|length > 1 %}<div class="fw-semibold border-top">{{ s.double_bags|num:0 }}</div>{% endif %}</td>
     {% for w in wastes %}<td class="num">{% include "reports/_stock.html" with stock=w %}</td>{% endfor %}
     {% for b in bought %}<td class="num">{% include "reports/_stock.html" with stock=b %}</td>{% endfor %}</tr>
-  {% empty %}<tr><td colspan="{{ others|length|add:13 }}" class="text-center text-muted py-4">No units.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="{{ others|length|add:7 }}" class="text-center text-muted py-4">No units.</td></tr>{% endfor %}
   </tbody></table></div></div>
-<p class="small text-muted mt-2">1 bag uses 40 cones, 40 cone covers and 1 sack. Only the bags of the Production entries are counted for these; the yarn bags also include purchases, conversion, doubling and sales. Sales and yarn issued to doubling are taken off the yarn stock. Click a count to see its movements.</p>
+<p class="small text-muted mt-2">1 bag uses 40 cones, 40 cone covers and 1 sack. Only the bags of the Production entries are counted for these; the yarn bags also include purchases, conversion, doubling and sales. Sales and yarn issued to doubling are taken off the yarn stock.</p>
+<div class="card mt-3"><div class="table-responsive"><table class="table table-sm no-cards" aria-label="Process and autoconer stock">
+  <thead><tr>{% for label, kgs in stages %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for label, kgs in stages %}<td class="num fw-bold{% if kgs|neg %} text-danger{% endif %}">{{ kgs|num }}</td>{% endfor %}</tr></tbody>
+</table></div></div>
+<p class="small text-muted mt-2">In kgs, all units, from the Production entries. Process stock = all the Processing Kgs added up. Autoconer stock = total Spinning Kgs less total Processing Kgs less total Autoconer Kgs, which go into the single yarn stock; in no unit does it go below 0. The Processing Kgs are taken off the bale stock.</p>
 <div class="modal fade no-print" id="stockDetail" tabindex="-1" aria-label="Transfer details"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"></div></div></div>
 {% endblock %}

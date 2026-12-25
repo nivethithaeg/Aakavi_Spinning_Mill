@@ -56,6 +56,53 @@ document.addEventListener("submit", function (e) {
 
 // Minimal accessible SVG charts: single series, thin marks, hover tooltip.
 window.ERPChart = {
+  // Bars of several series side by side in each group (a month or a day). series: [{name, slot (its colour), values}]
+  groups(el, labels, series, opts) {
+    const W = el.clientWidth || 600, H = el.clientHeight || 220, m = { l: 44, r: 10, t: 10, b: 24 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b, n = labels.length, step = iw / n;
+    const ticks = this.ticks(Math.max(0, ...series.flatMap(s => s.values.map(v => v || 0)))), max = ticks[ticks.length - 1] || 1;
+    const y = v => m.t + ih - (v / max) * ih, gap = 2;
+    const bw = Math.max(1.5, Math.min(24, (step * .8 - gap * (series.length - 1)) / series.length));
+    const left = i => m.l + (i + .5) * step - (bw * series.length + gap * (series.length - 1)) / 2;
+    const text = v => v == null ? "no sales" : `${v.toLocaleString("en-IN")} ${opts.unit || ""}`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img"><g class="grid">` + ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join("");
+    s += '</g><rect class="band" y="' + m.t + `" width="${step}" height="${ih}" visibility="hidden"/><g class="axis">`;
+    s += ticks.map(t => `<text x="${m.l - 6}" y="${y(t) + 3}" text-anchor="end">${this.fmt(t)}</text>`).join("");
+    const every = Math.ceil(n / Math.max(2, Math.floor(iw / 62)));
+    labels.forEach((l, i) => { if ((n - 1 - i) % every === 0) s += `<text x="${m.l + (i + .5) * step}" y="${H - 6}" text-anchor="middle">${l}</text>`; });
+    s += "</g>";
+    labels.forEach((_, i) => series.forEach((one, k) => {
+      const v = one.values[i];
+      if (!v) return;
+      const h = Math.max(1, y(0) - y(v)), r = Math.min(4, h, bw / 2), x0 = left(i) + k * (bw + gap), y0 = y(0) - h;
+      s += `<path class="bar u${one.slot}" d="M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${y(0)} Z"/>`;
+    }));
+    s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
+    el.innerHTML = s + '<div class="chart-tip chart-tip-list"></div>';
+    const svg = el.querySelector("svg"), tip = el.querySelector(".chart-tip"), band = svg.querySelector(".band"), hit = svg.querySelector(".hit");
+    svg.setAttribute("aria-label", (opts.label || "chart") + ": " + labels.map((l, i) =>
+      `${l}: ` + series.map(one => `${one.name} ${text(one.values[i])}`).join(", ")).join("; "));
+    const show = ev => {
+      const box = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - box.left - m.l) / step)));
+      band.setAttribute("x", m.l + i * step); band.setAttribute("visibility", "visible");
+      tip.textContent = "";
+      const head = tip.appendChild(document.createElement("div"));
+      head.textContent = labels[i];
+      series.forEach(one => {
+        const row = tip.appendChild(document.createElement("div"));
+        row.appendChild(document.createElement("i")).className = "u" + one.slot;
+        row.appendChild(document.createTextNode(`${one.name}: ${text(one.values[i])}`));
+      });
+      tip.style.display = "block";
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.max(half, Math.min(W - half, m.l + (i + .5) * step)) + "px";
+      tip.style.top = m.t + "px";
+    };
+    hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => { tip.style.display = "none"; band.setAttribute("visibility", "hidden"); });
+    if (!el.dataset.drawn) { el.dataset.drawn = "1"; ERPMotion.draw(el); }
+  },
   fmt(v) {
     return Math.abs(v) >= 100000 ? (v / 1000).toFixed(0) + "K" : Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "K" : String(Math.round(v * 10) / 10);
   },
@@ -160,7 +207,7 @@ window.ERPMotion = {
     Array.prototype.forEach.call(main.children, el => {
       if (el.matches("script, style, template, input[type=hidden]")) return;
       // a row of tiles or cards: each column rises on its own
-      if (el.matches(".row, .dash-kpis, .dash-alerts")) {
+      if (el.matches(".row, .dash-kpis, .stock-cards, .dash-alerts")) {
         Array.prototype.forEach.call(el.children, col => blocks.push(col.matches(".tile, .card, .dash-alert") ? col : (col.querySelector(":scope > .tile, :scope > .card") || col)));
       } else blocks.push(el);
     });
