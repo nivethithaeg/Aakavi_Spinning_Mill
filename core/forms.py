@@ -4,7 +4,8 @@ from django.core.validators import MinValueValidator
 from django.utils import timezone
 from django.db import models
 from django.db.models import Q
-from django.forms import inlineformset_factory, modelform_factory
+from django.forms import BaseInlineFormSet, inlineformset_factory, modelform_factory
+from django.utils.functional import cached_property
 
 from .models import Store, Unit, user_unit_ids
 
@@ -110,8 +111,15 @@ def model_form(model, fields, user, exclude_sensitive=()):
     return modelform_factory(model, fields=fields, formfield_callback=formfield_callback)
 
 
+class LineFormSet(BaseInlineFormSet):
+    @cached_property
+    def empty_form(self):
+        """Kept: Django makes a new one each time, so its styling and unit choices were lost on rows added later."""
+        return super().empty_form
+
+
 def line_formset(parent, line_model, fields, extra=3):
-    return inlineformset_factory(parent, line_model, fields=fields, extra=extra, can_delete=True,
+    return inlineformset_factory(parent, line_model, formset=LineFormSet, fields=fields, extra=extra, can_delete=True,
                                  formfield_callback=formfield_callback)
 
 

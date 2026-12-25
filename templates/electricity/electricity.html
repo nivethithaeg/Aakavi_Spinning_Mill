@@ -25,12 +25,18 @@
     <div class="small text-muted" id="pickDate">Select a date to {% if can_edit %}enter{% else %}see{% endif %} Unit 1, Unit 2 and Unit 3.</div>
   </div></div>
 </form>
+<form class="card card-body py-2 mb-2 filters no-print" method="get" style="max-width:900px"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From date</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To date</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
 <div class="card mb-3" style="max-width:900px"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0">
   <thead><tr><th>Date</th><th class="num">Unit 1</th><th class="num">Unit 2</th><th class="num">Unit 3</th><th class="num">Total</th><th class="num">Overall till date</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
   {% for e in entries %}<tr><td class="text-nowrap">{{ e.date|num }}</td><td class="num">{{ e.unit_1|num }}</td><td class="num">{{ e.unit_2|num }}</td><td class="num">{{ e.unit_3|num }}</td><td class="num fw-bold">{{ e.total|num }}</td><td class="num">{{ e.till_date|num }}</td>
-    {% if can_edit %}<td class="no-print text-nowrap"><a class="btn btn-sm btn-outline-primary py-0" href="?date={{ e.date|date:'Y-m-d' }}">Edit</a>
+    {% if can_edit %}<td class="no-print text-nowrap"><a class="btn btn-sm btn-outline-primary py-0" href="?date={{ e.date|date:'Y-m-d' }}{% if dates %}&amp;{{ dates }}{% endif %}">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'electricity_delete' e.pk %}" class="d-inline" data-confirm="Delete {{ e }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">No entries yet.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">{% if filtered %}No entries between these dates.{% else %}No entries yet.{% endif %}</td></tr>{% endfor %}
+  {% if entries %}<tr class="total"><td>Total ({{ entries|length }} day{{ entries|length|pluralize }})</td>{% for s in sums %}<td class="num">{{ s|num }}</td>{% endfor %}<td></td>{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
   </tbody></table></div></div>
 {{ saved|json_script:"electricitySaved" }}
 {% endblock %}

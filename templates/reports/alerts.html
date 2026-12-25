@@ -4,7 +4,7 @@
 <div class="page-head"><h1>Alerts & notifications ({{ alerts|length }})</h1>
   {% include "core/_export.html" %}</div>
 <p class="small text-muted">Worked out live from the entries. An alert goes away once the entry is corrected.</p>
-<div class="card"><table class="table table-sm align-middle"><thead><tr><th>Severity</th><th>Area</th><th>Detail</th></tr></thead><tbody>
-{% for sev, area, msg, url in alerts %}<tr><td style="width:110px">{% include "reports/_sev.html" %}</td><td class="text-nowrap">{{ area }}</td><td><a href="{{ url }}">{{ msg }}</a></td></tr>
-{% empty %}<tr><td colspan="3" class="text-muted">No alerts.</td></tr>{% endfor %}</tbody></table></div>
+<div class="card"><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Severity</th><th>Area</th><th>Detail</th></tr></thead><tbody>
+{% for sev, area, msg, url in alerts %}<tr><td style="width:110px">{% include "reports/_sev.html" %}</td><td class="text-nowrap">{{ area }}</td><td class="text-wrap c-text"><a href="{{ url }}">{{ msg }}</a></td></tr>
+{% empty %}<tr><td colspan="3" class="text-muted">No alerts.</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

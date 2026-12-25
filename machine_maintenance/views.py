@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from core.exports import export
-from core.forms import formfield_callback, style
+from core.forms import LineFormSet, formfield_callback, style
 from core.models import full_control, has_perm, user_unit_ids
 from core.views import need
 from doubling.views import my_units, unit_no
@@ -75,7 +75,8 @@ def maintenance_form(request, pk=None):
     form = style(Form(request.POST or None, instance=obj))
     form.fields["unit"].queryset = my_units(request)
     form.fields["unit"].label_from_instance = lambda u: unit_no(u.code)
-    Lines = inlineformset_factory(MaintenanceEntry, MaintenanceLine, fields=["machine_no", "category", "status", "remarks"],
+    Lines = inlineformset_factory(MaintenanceEntry, MaintenanceLine, formset=LineFormSet,
+                                  fields=["machine_no", "category", "status", "remarks"],
                                   extra=0, min_num=1, validate_min=True, can_delete=bool(pk),
                                   formfield_callback=formfield_callback)
     lines = Lines(request.POST or None, instance=obj, prefix="lines")

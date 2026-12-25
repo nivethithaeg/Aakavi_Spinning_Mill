@@ -225,7 +225,7 @@ window.ERPMotion = {
       const seen = es.filter(e => e.isIntersecting).map(e => e.target);
       seen.forEach(el => io.unobserve(el));
       show(seen);
-    }, {threshold: .08, rootMargin: "0px 0px -30px 0px"});
+    }, {threshold: 0, rootMargin: "0px 0px -30px 0px"});
     blocks.forEach(el => io.observe(el));
   }
 };
@@ -256,7 +256,8 @@ window.ERPMotion = {
   document.querySelectorAll(".table-responsive > table, .table-scroll > table").forEach(function (table) {
     var head = table.tHead;
     if (!head || !head.rows.length || head.rows.length > 3 || table.classList.contains("no-cards")) return;
-    if (table.querySelector("tbody input:not([type=hidden]):not([type=file]), tbody select, tbody textarea")) return;
+    // a table to type in: its rows become small forms (phone-form), also the rows added later
+    var typed = !!table.querySelector("tbody input:not([type=hidden]):not([type=file]), tbody select, tbody textarea");
     // one label per column; a two-row heading gives "Group · Column"
     var grid = [];
     [].forEach.call(head.rows, function (row, r) {
@@ -264,7 +265,9 @@ window.ERPMotion = {
       var c = 0;
       [].forEach.call(row.cells, function (th) {
         while (grid[r][c] !== undefined) c++;
-        var text = th.textContent.replace(/\s+/g, " ").trim();
+        var own = th.cloneNode(true);
+        if (typed) own.querySelectorAll("div, .text-danger").forEach(function (e) { e.remove(); });      // only the name of the column
+        var text = own.textContent.replace(/\s+/g, " ").trim();
         for (var i = 0; i < (th.rowSpan || 1); i++)
           for (var k = 0; k < (th.colSpan || 1); k++) { grid[r + i] = grid[r + i] || []; grid[r + i][c + k] = text; }
         c += th.colSpan || 1;
@@ -277,17 +280,22 @@ window.ERPMotion = {
     });
     if (labels.length < 3) return;
     table.classList.add("phone-cards");
-    [].forEach.call(table.tBodies, function (body) {
+    if (typed) table.classList.add("phone-form");
+    function label(body) {
       [].forEach.call(body.rows, function (tr) {
         var col = 0;
         [].forEach.call(tr.cells, function (td) {
           if (td.colSpan > 1 && tr.cells.length === 1) td.classList.add("c-wide");
           else if (tr.classList.contains("total") && /^total\b/i.test(td.textContent.trim())) td.classList.add("c-title");
           else if (labels[col]) td.setAttribute("data-label", labels[col]);
-          if (!td.textContent.trim() && !td.querySelector("a, button, img, i, input, form")) td.classList.add("c-empty");
+          if (!typed && !td.textContent.trim() && !td.querySelector("a, button, img, i, input, form")) td.classList.add("c-empty");
           col += td.colSpan || 1;
         });
       });
+    }
+    [].forEach.call(table.tBodies, function (body) {
+      label(body);
+      if (typed) new MutationObserver(function () { label(body); }).observe(body, { childList: true });
     });
   });
 })();
@@ -505,7 +513,7 @@ document.querySelectorAll("[data-add-url]").forEach(function (box) {
 (function () {
   function place() {
     document.querySelectorAll("table.table > thead").forEach(function (head) {
-      if (head.rows.length > 1) head.closest("table").style.setProperty("--head-row", head.rows[0].getBoundingClientRect().height + "px");
+      if (head.rows.length > 1) head.closest("table").style.setProperty("--head-row", parseFloat(getComputedStyle(head.rows[0]).height) + "px");
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();

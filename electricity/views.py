@@ -56,11 +56,18 @@ def electricity(request, pk=None):
         for name in FIELDS:
             form.fields[name].disabled = True
     entries = _entries()
+    # From / To: only the table and the export; the overall box and the "till date" figures still count every date
+    first, last = _day(request.GET.get("date_from")), _day(request.GET.get("date_to"))
+    listed = [e for e in entries if (not first or e.date >= first) and (not last or e.date <= last)]
+    dates = request.GET.copy()
+    for name in [name for name in dates if name not in ("date_from", "date_to")]:
+        del dates[name]
     if request.GET.get("export"):
         return export(request.GET["export"], "Electricity", ["Date", "Unit 1", "Unit 2", "Unit 3", "Total", "Overall till date"],
-                      [[e.date, e.unit_1, e.unit_2, e.unit_3, e.total, e.till_date] for e in entries])
+                      [[e.date, e.unit_1, e.unit_2, e.unit_3, e.total, e.till_date] for e in listed])
     return render(request, "electricity/electricity.html", {
-        "title": "Electricity", "form": form, "unit_fields": [form[name] for name in FIELDS], "entries": entries,
+        "title": "Electricity", "form": form, "unit_fields": [form[name] for name in FIELDS], "entries": listed,
+        "sums": [sum(getattr(e, name) for e in listed) for name in [*FIELDS, "total"]], "filtered": first or last, "dates": dates.urlencode(),
         "saved": [{"date": e.date.isoformat(), "units": [str(getattr(e, name)) for name in FIELDS],
                    "url": reverse("electricity_edit", args=[e.pk])} for e in entries],
         "can_edit": can_edit, "can_delete": can_edit and full_control(request.user)})

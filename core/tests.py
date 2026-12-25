@@ -1708,6 +1708,13 @@ class ElectricityTests(TestCase):
         self.client.post(url, dict(date="2026-12-11", unit_1="1", unit_2="2", unit_3="3"))       # entered late: counts from its date
         rows = lambda: [(f"{e.date:%d}", e.total, e.till_date) for e in self.client.get(url).context["entries"]]
         self.assertEqual(rows(), [("12", 60, D("366.5")), ("11", 6, D("306.5")), ("10", D("300.5"), D("300.5"))])
+        page = self.client.get(url + "?date_from=2026-12-11&date_to=2026-12-11")                 # From / To: the table, not the overall figures
+        self.assertEqual([(e.total, e.till_date) for e in page.context["entries"]], [(6, D("306.5"))])
+        self.assertEqual((page.context["sums"], len(page.context["saved"])), ([1, 2, 3, 6], 3))
+        for query, count in (("date_from=2026-12-11", 2), ("date_to=2026-12-11", 2), ("date_from=x&date_to=", 3), ("date_from=2027-01-01", 0)):
+            self.assertEqual(len(self.client.get(f"{url}?{query}").context["entries"]), count, query)
+        self.assertEqual(len(self.client.get(url + "?export=csv&date_to=2026-12-10").content.decode("utf-8-sig").strip().splitlines()),
+                         len(self.client.get(url + "?export=csv").content.decode("utf-8-sig").strip().splitlines()) - 2)
         for field, value in (("unit_2", ""), ("unit_3", "-1"), ("date", ""), ("date", "2099-01-01"), ("date", "2026-12-11")):
             page = self.client.post(url, dict(dict(first, date="2026-12-13"), **{field: value}))
             self.assertEqual(list(page.context["form"].errors), [field], (field, value))

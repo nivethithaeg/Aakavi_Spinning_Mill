@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from . import workflow
 from .exports import export
 from .grouping import by_name, grouped_page, only_name
-from .forms import formfield_callback, line_formset, model_form, prepare, style
+from .forms import LineFormSet, formfield_callback, line_formset, model_form, prepare, style
 from . import roles
 from .models import Attachment, AuditLog, DocStatus, Unit, audit, full_control, get_profile, has_perm, user_unit_ids
 from .registry import DOCS, RECORDS, attr, build
@@ -618,7 +618,7 @@ def _inline_fs(rt, extra=3):
     im = apps.get_model(rt.inlines)
     fields = [f.name for f in im._meta.fields if f.editable and not f.primary_key
               and not (isinstance(f, models.ForeignKey) and f.related_model is rt.model)]
-    return inlineformset_factory(rt.model, im, fields=fields, extra=extra, can_delete=True,
+    return inlineformset_factory(rt.model, im, formset=LineFormSet, fields=fields, extra=extra, can_delete=True,
                                  formfield_callback=formfield_callback)
 
 

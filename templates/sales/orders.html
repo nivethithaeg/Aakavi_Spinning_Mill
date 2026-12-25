@@ -13,7 +13,7 @@
   <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
 </div></form>
 {% include "core/_name_chosen.html" %}
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
+<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle no-cards phone-wide">
   <thead><tr><th rowspan="2" class="num">S.No</th><th rowspan="2">Requested Date</th><th rowspan="2">Party Name</th><th rowspan="2">Count</th><th colspan="2" class="text-center">Quantity</th>{% if can_edit %}<th rowspan="2" class="no-print"></th>{% endif %}</tr>
     <tr><th class="num">Kgs</th><th class="num">Bags</th></tr></thead><tbody>
   {% for o in page %}<tr><td class="num">{{ page.start_index|add:forloop.counter0 }}</td><td class="text-nowrap">{{ o.requested_date|num }}</td><td>{% include "core/_name_link.html" with name=o.name %}</td><td>{{ o.count }}</td><td class="num">{{ o.kgs|num }}</td><td class="num">{{ o.bags|num:0 }}</td>
