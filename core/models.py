@@ -117,9 +117,10 @@ def full_control(user):
 
 
 def user_unit_ids(user):
-    if user.is_superuser:
-        return list(Unit.objects.values_list("id", flat=True))
-    return get_profile(user).unit_ids()
+    ids = getattr(user, "_erp_units", None)     # request.user is new on every request
+    if ids is None:
+        ids = user._erp_units = list(Unit.objects.values_list("id", flat=True)) if user.is_superuser else get_profile(user).unit_ids()
+    return list(ids)
 
 
 # ---------------------------------------------------------------- configuration

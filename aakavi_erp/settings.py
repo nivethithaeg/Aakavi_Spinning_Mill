@@ -51,6 +51,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.KeepSessionMiddleware",
     "core.middleware.CurrentUserMiddleware",
     "core.middleware.LoginRequiredMiddleware",
     "core.middleware.ReasonRequiredMiddleware",
@@ -89,10 +90,10 @@ if _db_url:
     from urllib.parse import unquote, urlparse
 
     _u = urlparse(_db_url)
-    # Supabase's transaction pooler (port 6543) hands a server connection to each transaction, so Django must not
-    # keep connections or use server-side cursors. The session pooler (port 5432) allows only a few clients (15), so
-    # connections are closed after each request there too unless ERP_DB_CONN_MAX_AGE says otherwise.
-    _txn_pooler = (_u.port or 5432) == 6543
+    # Opening a connection takes over a second, so on the live server (Railway) each of the 4 waitress threads keeps its
+    # own. Supabase's session pooler allows only 15 clients: runserver starts a thread per browser connection and would
+    # use them up, so everywhere else connections are closed after each request. ERP_DB_CONN_MAX_AGE overrides this.
+    _live = bool(os.environ.get("RAILWAY_ENVIRONMENT_NAME") or os.environ.get("RAILWAY_ENVIRONMENT"))
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -102,8 +103,9 @@ if _db_url:
             "HOST": _u.hostname,
             "PORT": str(_u.port or 5432),
             "ATOMIC_REQUESTS": True,
-            "CONN_MAX_AGE": 0 if _txn_pooler else int(os.environ.get("ERP_DB_CONN_MAX_AGE", "0")),
-            "DISABLE_SERVER_SIDE_CURSORS": _txn_pooler,
+            "CONN_MAX_AGE": int(os.environ.get("ERP_DB_CONN_MAX_AGE", "600" if _live else "0")),
+            "CONN_HEALTH_CHECKS": True,      # a connection the pooler has dropped is opened again
+            "DISABLE_SERVER_SIDE_CURSORS": True,     # not possible on the transaction pooler (6543), extra trips on the other
             "OPTIONS": {"sslmode": os.environ.get("ERP_DB_SSLMODE", "require")},
         }
     }
@@ -142,6 +144,8 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+WHITENOISE_MAX_AGE = 0 if DEBUG else 7 * 24 * 3600     # css and js links carry ?v=, which changes with the files
+REPORT_CACHE_SECONDS = int(os.environ.get("ERP_REPORT_CACHE_SECONDS", "0" if DEBUG else "300"))      # core/cached.py
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -156,7 +160,7 @@ CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 # Session controls
 SESSION_COOKIE_AGE = int(os.environ.get("ERP_SESSION_SECONDS", 8 * 3600))
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
-SESSION_SAVE_EVERY_REQUEST = True
+SESSION_SAVE_EVERY_REQUEST = False      # core.middleware.KeepSessionMiddleware renews it every 10 minutes of use
 SESSION_COOKIE_HTTPONLY = True
 if not DEBUG:
     SESSION_COOKIE_SECURE = True

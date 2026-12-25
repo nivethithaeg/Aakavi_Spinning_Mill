@@ -1,4 +1,5 @@
 import threading
+import time
 
 from django.conf import settings
 from django.shortcuts import redirect
@@ -13,6 +14,20 @@ def get_current_user():
 def get_current_reason():
     """The reason typed for an edit or delete (field "change_reason"), written into the audit log."""
     return getattr(_local, "reason", "")
+
+
+class KeepSessionMiddleware:
+    """Renews the login while it is used, at most once in 10 minutes: saving it on every page is an extra database write."""
+
+    EVERY = 600
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.user.is_authenticated and time.time() - request.session.get("seen", 0) > self.EVERY:
+            request.session["seen"] = int(time.time())
+        return self.get_response(request)
 
 
 class CurrentUserMiddleware:

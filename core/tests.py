@@ -5,6 +5,8 @@ from datetime import date
 from decimal import Decimal as D
 
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.test import Client, TestCase
 
 from core import roles
@@ -1852,3 +1854,24 @@ class StockTests(TestCase):
         Transfer.objects.create(date=date(2026, 12, 12), from_unit=self.unit, to_unit=u2, category_id="Packaging material stock",
                                 packaging_material="Sack", quantity=2)
         self.assertContains(self.client.get("/alerts/"), "Unit 1, sack: -2.")
+
+    def test_kept_figures_change_with_the_entries(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        kgs = lambda: self.client.get("/inventory/").context["rows"][0][1]["yarn"][0][1]
+        with self.settings(REPORT_CACHE_SECONDS=300):
+            for url in ("/", "/alerts/menu/", "/inventory/"):
+                self.client.get(url)
+            for url, most in (("/", 8), ("/alerts/menu/", 6), ("/inventory/", 9)):       # the second time
+                with CaptureQueriesContext(connection) as ran:
+                    self.assertEqual(self.client.get(url).status_code, 200)
+                self.assertLessEqual(len(ran), most, url)
+            before = kgs()
+            self.client.post("/sales-record/new/", dict(self.sale, kgs="100"))
+            self.assertEqual(kgs(), before - 100)
+            self.client.post("/sales-record/new/", dict(self.sale, kgs="99999", invoice="big", override_reason="x"))
+            self.assertContains(self.client.get("/alerts/menu/"), "Stock below zero")
+            SalesRecord.objects.all().delete()
+            self.assertEqual(kgs(), before)
+            self.assertNotContains(self.client.get("/alerts/menu/"), "Stock below zero")

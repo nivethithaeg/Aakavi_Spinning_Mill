@@ -1,3 +1,7 @@
+from hashlib import md5
+from pathlib import Path
+
+from django.conf import settings
 from django.urls import reverse
 from django.utils.text import slugify
 
@@ -7,14 +11,15 @@ from .models import full_control, get_profile, has_perm
 
 
 def _asset_version():
-    """Changes whenever one of these files changes, so browsers fetch the new files instead of a cached copy."""
-    from pathlib import Path
-    from django.conf import settings
-    base = Path(settings.BASE_DIR) / "static"
-    try:
-        return str(int(max((base / f).stat().st_mtime for f in ("css/erp.css", "css/popup.css", "js/erp.js", "js/popup.js"))))
-    except OSError:
-        return "1"
+    """Changes whenever a css or js file changes, so browsers fetch the new files instead of a cached copy."""
+    global _version
+    if _version is None or settings.DEBUG:
+        base = Path(settings.BASE_DIR) / "static"
+        _version = md5(b"".join(f.read_bytes() for f in sorted([*base.glob("css/*.css"), *base.glob("js/*.js")]))).hexdigest()[:10]
+    return _version
+
+
+_version = None
 
 
 def _url(user, label, name):

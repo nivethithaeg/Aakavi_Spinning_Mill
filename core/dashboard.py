@@ -17,9 +17,10 @@ from purchase.models import PurchaseOrder
 from sales.models import SalesRecord
 from spinning.models import ProductionEntry
 
+from .cached import cached
 from .context_processors import menu_link
 from .exports import export
-from .inventory import stock_by_unit, total, yarn_total
+from .inventory import stock_now, total, yarn_total
 from .models import DocStatus, Unit, has_perm
 from .views import scope_ids
 
@@ -72,11 +73,21 @@ def dashboard(request):
     user = request.user
     if not has_perm(user, "dashboard"):
         return redirect("sales_list") if has_perm(user, "sales") else render(request, "sales/no_access.html")
+    g = {name: request.GET.get(name, "") for name in ("date_from", "date_to", "day")}
+    ids = scope_ids(request)
+    d = cached("dashboard", (user.pk, sorted(ids), g), lambda: worked_out(user, ids, g))
+    if request.GET.get("export"):
+        start, today = d["start"], d["today"]
+        return export(request.GET["export"], "Dashboard", ["Item", "Figure"], figures(d), f"{start:%d-%m-%Y} to {today:%d-%m-%Y}" if d["span"] else f"As on {today:%d-%m-%Y}")
+    return render(request, "reports/dashboard.html", d)
+
+
+def worked_out(user, ids, g):
+    """Everything the dashboard shows. `g`: the dates picked."""
     # From / To picked on the dashboard: production, sales and expenses of those dates; stock, receivables and the month
     # and financial year figures as on the To date; the charts over the dates when they are more than one day. Without
     # dates: today, and the production box shows yesterday (a day's entry is made the next morning). ?day= is one date.
-    real_today, ids = timezone.localdate(), scope_ids(request)
-    g = request.GET
+    real_today = timezone.localdate()
 
     def picked(name):
         try:
@@ -102,7 +113,7 @@ def dashboard(request):
          "party_stock": [(module, f"{module}_list", model.objects.filter(unit__pk__in=ids, date__lte=today).aggregate(s=Sum("pending_kgs"))["s"] or ZERO)
                          for module, model in (("doubling", DoublingRecord), ("conversion", ConversionRecord)) if has_perm(user, module)]}
     if has_perm(user, "inventory"):
-        stock, url = stock_by_unit(ids, today), menu_link(user, "Inventory", "Inventory stock")
+        stock, url = stock_now(ids, today), menu_link(user, "Inventory", "Inventory stock")
         bale_bags = PurchaseOrder.objects.filter(category="Material payable", unit__pk__in=ids, unit__active=True,
                                                  date__lte=today).aggregate(s=Sum("bag"))["s"] or 0
         bale_bags -= ConversionRecord.objects.filter(unit__pk__in=ids, unit__active=True, date__lte=today).aggregate(s=Sum("bales"))["s"] or 0
@@ -149,10 +160,8 @@ def dashboard(request):
         owing = [bills for p in balances(today)[RECEIPT].values() if (bills := [b for b in p.open_bills if not b.is_excess])]
         d["receivable"] = {"total": sum((b.balance for bills in owing for b in bills), ZERO), "parties": len(owing),
                            "bills": sum(len(bills) for bills in owing)}
-    if request.GET.get("export"):
-        return export(request.GET["export"], "Dashboard", ["Item", "Figure"], figures(d), f"{start:%d-%m-%Y} to {today:%d-%m-%Y}" if span else f"As on {today:%d-%m-%Y}")
     layout(d, user, ids)
-    return render(request, "reports/dashboard.html", d)
+    return d
 
 
 def change(now, before):

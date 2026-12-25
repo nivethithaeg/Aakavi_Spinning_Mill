@@ -9,8 +9,9 @@ from doubling.norms import DOUBLING_NORM
 from doubling.views import unit_no
 from spinning.norms import excesses as production_excesses
 
+from .cached import cached
 from .exports import export
-from .inventory import PER_BAG, stock_by_unit
+from .inventory import PER_BAG, stock_now
 from .models import Unit, has_perm, user_unit_ids
 from .stock import BALE, KINDS, movement_url, shortages
 
@@ -18,6 +19,11 @@ NORMS = [("doubling", "Doubling Wastage", DOUBLING_NORM), ("conversion", "Conver
 
 
 def alerts_for(user):
+    """The alerts of the user, kept until an entry changes (core.cached): the bell asks for them on every page."""
+    return cached("alerts", user.pk, lambda: _alerts(user))
+
+
+def _alerts(user):
     """[(severity, area, message, link)]"""
     found = [("serious", area, e.message, e.url) for module, area, norm in NORMS if has_perm(user, module)
             for e in norm.excesses().values()]
@@ -31,7 +37,7 @@ def alerts_for(user):
             found.append(("serious", "Stock below zero", f"Unit {unit_no(unit)}, {KINDS[kind].lower()} {count}".rstrip()
                           + f": {' and '.join(short)}. An entry that brought it in is missing, or a unit or count is wrong.",
                           movement_url(unit, kind, count)))
-        for unit, s in stock_by_unit(user_unit_ids(user), timezone.localdate()):
+        for unit, s in stock_now(user_unit_ids(user), timezone.localdate()):
             found += [("serious", "Stock below zero", f"Unit {unit_no(unit)}, {m.lower()}: {s[m].value.normalize():,f}. A purchase or a "
                        "transfer is missing.", reverse("inventory")) for m in PER_BAG if s[m].value < 0]
     return found

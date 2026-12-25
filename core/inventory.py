@@ -28,6 +28,7 @@ from purchase.models import PurchaseCategory, PurchaseOrder
 from spinning.models import ProductionEntry, WastageEntry
 from stock_transfer.models import Transfer, TransferCategory
 
+from .cached import cached
 from .exports import export
 from .grouping import name_key
 from .models import Unit, has_perm
@@ -64,9 +65,19 @@ def stock_by_unit(unit_ids, as_of):
         rows = model.objects.filter(date__lte=as_of, **{f"{unit}__pk__in": unit_ids}, **match)
         return dict(rows.order_by().values_list(f"{unit}_id").annotate(Sum(field)))
 
-    def transfers(category, **match):
-        return (totals(Transfer, "quantity", "to_unit", category=category, **match),
-                totals(Transfer, "quantity", "from_unit", category=category, **match))
+    def purchases(category, material=None):
+        return add((u, qty) for u, c, m, qty in bought_rows if c == category and material in (None, m))
+
+    def transfers(category, material=None):
+        rows = [row for row in moved_rows if row[2] == category and material in (None, row[3])]
+        return add((to, qty) for _, to, _, _, qty in rows), add((sent, qty) for sent, _, _, _, qty in rows)
+
+    def add(rows):
+        out = {}
+        for u, qty in rows:
+            if u in codes:
+                out[u] = out.get(u, 0) + qty
+        return out
 
     def transfer_parts(unit, item, got, sent):
         link = reverse("inventory_transfers") + "?" + urlencode({"unit": unit, "item": item, "as_of": as_of})
@@ -80,14 +91,20 @@ def stock_by_unit(unit_ids, as_of):
         return Stock(("Purchased", bought.get(u, 0)), *transfer_parts(u, material, got, sent),
                      (f"{used} production bags × {each} =", -used * each))
 
-    bales = totals(PurchaseOrder, "quantity", category="Material payable")
-    packaging = {m: totals(PurchaseOrder, "quantity", category=PurchaseCategory.PACKAGING, packaging_material=m) for m in PER_BAG}
-    moved = {m: transfers(TransferCategory.PACKAGING, packaging_material=m) for m in PER_BAG}
+    # one query each for the units, the purchases and the transfers: every query is a trip to the database server
+    units = list(Unit.objects.filter(pk__in=unit_ids).order_by("code").values_list("code", "active"))
+    codes = [code for code, _ in units]
+    bought_rows = list(PurchaseOrder.objects.filter(date__lte=as_of, unit__in=codes).order_by()
+                       .values_list("unit_id", "category_id", "packaging_material").annotate(Sum("quantity")))
+    moved_rows = list(Transfer.objects.filter(date__lte=as_of).order_by()
+                      .values_list("from_unit_id", "to_unit_id", "category_id", "packaging_material").annotate(Sum("quantity")))
+    bales = purchases("Material payable")
+    packaging = {m: purchases(PurchaseCategory.PACKAGING, m) for m in PER_BAG}
+    moved = {m: transfers(TransferCategory.PACKAGING, m) for m in PER_BAG}
     bags = totals(ProductionEntry, "bags")
     wastage = {"wastage_production": totals(WastageEntry, "kgs"), "wastage_doubling": totals(DoublingWastage, "received_kgs"),
                "wastage_conversion": totals(ConversionWastage, "received_kgs")}
     yarn = {SINGLE: {}, DOUBLE: {}}       # kind -> unit -> [(count, kgs, bags)]; the count is NO_COUNT when it was left empty
-    codes = list(Unit.objects.filter(pk__in=unit_ids).values_list("code", flat=True))
     for (u, kind, _), (count, kgs, n) in sorted(balances(moves(codes, as_of)).items()):
         if kind != BALE:
             yarn[kind].setdefault(u, []).append((count, kgs, n))
@@ -95,7 +112,7 @@ def stock_by_unit(unit_ids, as_of):
     single, double = yarn[SINGLE], yarn[DOUBLE]
     bale_in, bale_out = transfers(BALES)
     others = other_categories()
-    bought = {c: totals(PurchaseOrder, "quantity", category=c) for c in others}
+    bought = {c: purchases(c) for c in others}
 
     def wastes(u):
         parts = {key: Stock((label, wastage[key].get(u, 0))) for key, label in WASTAGE.items()}
@@ -109,7 +126,12 @@ def stock_by_unit(unit_ids, as_of):
         "double": double.get(u, []), "double_bags": sum(n for *_, n in double.get(u, [])),
         "bought": [Stock(("Purchased", bought[c].get(u, 0))) for c in others],
         **wastes(u),
-    }) for u in Unit.objects.filter(pk__in=unit_ids, active=True).order_by("code").values_list("code", flat=True)]
+    }) for u, active in units if active]
+
+
+def stock_now(unit_ids, as_of):
+    """stock_by_unit for the pages that only show it: kept until an entry changes (core.cached)."""
+    return cached("stock", (sorted(unit_ids), as_of), lambda: stock_by_unit(unit_ids, as_of))
 
 
 def total(rows, name):
@@ -150,7 +172,7 @@ def inventory_transfers(request):
 def inventory(request):
     need(request, "inventory")
     as_of = _as_of(request)
-    rows = stock_by_unit(scope_ids(request), as_of)
+    rows = stock_now(scope_ids(request), as_of)
     if request.GET.get("export"):
         others = other_categories()
         lines = [[unit_no(u), s["bale"].value, ", ".join(f"{count}: {kgs.normalize():f} kgs" for count, kgs, _ in s["yarn"]),
