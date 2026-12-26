@@ -13,6 +13,7 @@ from core.inventory import inventory, inventory_transfers
 from core.masters import MASTERS, master_history
 from core.names import name_add
 from costing import views as costing
+from costing.per_kg_page import cost_per_kg
 from daily_attendance import views as attendance
 from daily_quality import views as quality
 from doubling import views as doubling
@@ -46,6 +47,7 @@ urlpatterns = [
     path("costing/conversion-cost/entry/", costing.cost_entry, name="conversion_cost_entry"),
     path("costing/conversion-cost/<int:pk>/delete/", costing.sheet_delete, name="conversion_cost_delete"),
     path("costing/conversion-cost/amount/<int:pk>/delete/", costing.amount_delete, name="conversion_cost_amount_delete"),
+    path("costing/cost-per-kg/", cost_per_kg, name="cost_per_kg"),
     path("sales-record/new/", sales.sales_form, name="sales_new"),
     path("sales-record/<int:pk>/edit/", sales.sales_form, name="sales_edit"),
     path("sales-record/<int:pk>/paid/", sales.sales_paid, name="sales_paid"),

@@ -1,0 +1,171 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head dash-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <div class="page-sub">{{ first|num }}{% if first != last %} to {{ last|num }}{% endif %} · {% if unit %}{% for code, no in unit_choices %}{% if code == unit %}unit {{ no }}{% endif %}{% endfor %}{% else %}all units{% endif %} · for a kg of finished yarn (Autoconer Kgs)</div>
+  </div>
+  <div class="dash-controls no-print">
+    <nav class="dash-seg" aria-label="Quick period">
+      {% for label, a, b, on in presets %}<a href="?date_from={{ a|date:'Y-m-d' }}&amp;date_to={{ b|date:'Y-m-d' }}{% if unit %}&amp;unit={{ unit }}{% endif %}"{% if on %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    {% include "core/_export.html" %}
+  </div>
+</div>
+<form class="card card-body py-2 mb-3 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ first|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{{ last|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_unit">Unit</label><select id="f_unit" name="unit" class="form-select form-select-sm"><option value="">All</option>{% for code, no in unit_choices %}<option value="{{ code }}"{% if code == unit %} selected{% endif %}>Unit {{ no }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
+
+{# ---------------------------------------------------------------- key figures #}
+<section class="dash-kpis perkg-kpis" aria-label="Key figures">
+  <div class="tile kpi" style="--accent:var(--c-blue)">
+    <div class="label">Average cost / kg</div>
+    <div class="value">{% if f.cost is not None %}<small class="cur">Rs</small>{{ f.cost|num:2 }}{% else %}–{% endif %}</div>
+    {% include "reports/_delta.html" with pct=changes.cost vs="vs days before" cost=True %}
+    <div class="sub">{% if f.cost is None %}Some costs are not entered{% elif f.full_kgs != f.kgs %}Counts with every cost: {{ f.full_kgs|num:0 }} of {{ f.kgs|num:0 }} kg{% else %}{{ f.kgs|num:0 }} kg of yarn{% endif %}</div>
+  </div>
+  <div class="tile kpi" style="--accent:var(--c-amber)">
+    <div class="label">Power / kg</div>
+    <div class="value">{% if f.upk is not None %}{{ f.upk|num:2 }}<small>units</small>{% else %}–{% endif %}</div>
+    {% include "reports/_delta.html" with pct=changes.upk vs="vs days before" cost=True %}
+    <div class="sub">{% if f.used_units is not None %}{{ f.used_units|num:0 }} EB units{% else %}No Electricity entries{% endif %}</div>
+  </div>
+  <div class="tile kpi" style="--accent:var(--c-orange)">
+    <div class="label">Power cost / kg</div>
+    <div class="value">{% if f.power is not None %}<small class="cur">Rs</small>{{ f.power|num:2 }}{% else %}–{% endif %}</div>
+    <div class="delta flat">{% if power_share is not None %}{{ power_share }}% of the cost{% else %}—{% endif %}</div>
+    <div class="sub">{% if rate %}Rate Rs {{ rate|num:2 }} a unit{% else %}Power rate not entered{% endif %}</div>
+  </div>
+  <div class="tile kpi" style="--accent:var(--c-green)">
+    <div class="label">Best margin count</div>
+    <div class="value">{% if f.best %}{{ f.best.name }}<small>Rs {{ f.best.margin|num:2 }}/kg</small>{% else %}–{% endif %}</div>
+    <div class="delta flat">{% if f.margin is not None %}Average Rs {{ f.margin|num:2 }}/kg{% else %}—{% endif %}</div>
+    <div class="sub">{% if f.worst %}Lowest: {{ f.worst.name }}, Rs {{ f.worst.margin|num:2 }}/kg{% else %}Needs every cost and a price{% endif %}</div>
+  </div>
+</section>
+
+{% if missing %}
+<div class="card mb-3 perkg-missing"><div class="card-header">Not entered yet</div>
+  <ul class="list-unstyled mb-0 px-3 py-2">{% for text, url, label in missing %}<li>{{ text }} <a href="{{ url }}" class="no-print text-nowrap">{{ label }} →</a></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{# ---------------------------------------------------------------- counts #}
+<div class="card mb-3">
+  <div class="dash-card-head"><div><h2>Cost per kg by count</h2><div class="card-sub">Rs a kg, without GST. A count without every cost has no margin.</div></div>
+    <div class="unit-legend mb-0">{% for key, label, color in parts %}<span><i style="background:var(--c-{{ color }})"></i>{{ label }}</span>{% endfor %}</div></div>
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
+    <thead><tr><th>Count</th><th class="num">Yarn kg</th>{% for key, label, color in parts %}<th class="num">{{ label }}</th>{% endfor %}<th class="num">Cost</th><th class="num">Price</th><th class="num">Margin</th><th class="num">Margin %</th><th class="no-print"></th></tr></thead><tbody>
+    {% for c in f.counts %}<tr><td class="fw-bold">{{ c.name }}{% if c.bars %}<div class="perkg-stack" aria-hidden="true">{% for label, color, value, width in c.bars %}<i style="width:{{ width|floatformat:'2u' }}%;background:var(--c-{{ color }})" title="{{ label }} Rs {{ value|num:2 }}"></i>{% endfor %}</div>{% endif %}</td>
+      <td class="num">{{ c.kgs|num }}</td>
+      {% for key, label, color in parts %}{% with v=c.parts|get:key %}<td class="num">{% if v is None %}–{% else %}{{ v|num:2 }}{% endif %}</td>{% endwith %}{% endfor %}
+      <td class="num fw-bold">{{ c.cost|num:2 }}{% if c.missing %}<div class="small fw-normal text-danger">without {{ c.missing|join:", "|lower }}</div>{% endif %}</td>
+      <td class="num">{% if c.price is None %}–{% else %}{{ c.price|num:2 }}{% if c.sold_on %}<div class="small text-muted">sale of {{ c.sold_on|num }}</div>{% endif %}{% endif %}</td>
+      <td class="num fw-bold{% if c.margin is not None %}{% if c.margin < 0 %} text-danger{% else %} text-success{% endif %}{% endif %}">{% if c.margin is None %}–{% else %}{{ c.margin|num:2 }}{% endif %}</td>
+      <td class="num">{% if c.margin_pct is None %}–{% else %}{{ c.margin_pct|num:1 }}%{% endif %}</td>
+      <td class="no-print"><button type="button" class="btn btn-sm btn-outline-primary py-0" data-calc="{{ forloop.counter0 }}">Calculate</button></td></tr>
+    {% empty %}<tr><td colspan="13" class="text-center text-muted py-4">No production on these dates.</td></tr>{% endfor %}
+    {% if f.counts %}<tr class="total"><td>All counts</td><td class="num">{{ f.kgs|num }}</td>{% for p in parts %}<td></td>{% endfor %}<td class="num">{% if f.cost is None %}–{% else %}{{ f.cost|num:2 }}{% endif %}</td><td></td><td class="num">{% if f.margin is None %}–{% else %}{{ f.margin|num:2 }}{% endif %}</td><td></td><td class="no-print"></td></tr>{% endif %}
+    </tbody></table></div>
+</div>
+
+{# ---------------------------------------------------------------- units #}
+<div class="row g-3 mb-3">
+  <div class="col-12 {% if alerts %}col-xl-8{% endif %}"><div class="card h-100">
+    <div class="dash-card-head"><div><h2>Power per kg by unit</h2><div class="card-sub">EB units ÷ yarn kg of the days with an Electricity entry</div></div></div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Unit</th><th class="num">Yarn kg</th><th class="num">EB units</th><th class="num">Units / kg</th><th class="num">Target</th><th class="num">Difference</th><th class="num">Power Rs/kg</th><th>Status</th></tr></thead><tbody>
+      {% for u in f.units %}<tr><td class="fw-bold">Unit {{ u.no }}</td><td class="num">{{ u.kgs|num }}</td>
+        <td class="num">{% if u.units is None %}–{% else %}{{ u.units|num }}{% endif %}</td><td class="num fw-bold">{% if u.upk is None %}–{% else %}{{ u.upk|num:2 }}{% endif %}</td>
+        <td class="num">{% if u.target is None %}–{% else %}{{ u.target|num:2 }}{% endif %}</td>
+        <td class="num">{% if u.over is None %}–{% else %}{% if u.over > 0 %}+{% endif %}{{ u.over|num:1 }}%{% endif %}</td>
+        <td class="num">{% if u.power is None %}–{% else %}{{ u.power|num:2 }}{% endif %}</td>
+        <td>{% if u.state == "ok" %}<span class="badge bg-success">On target</span>{% elif u.state == "watch" %}<span class="badge bg-warning">Watch</span>{% elif u.state == "high" %}<span class="badge bg-danger">High power</span>{% elif not u.kgs %}<span class="text-muted">No production</span>{% elif u.upk is None %}<span class="text-muted">EB units not entered</span>{% else %}<span class="text-muted">No target</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+  </div></div>
+  {% if alerts %}<div class="col-12 col-xl-4"><div class="card h-100">
+    <div class="dash-card-head"><h2>Alerts</h2></div>
+    <div class="card-body pt-0">{% for sev, title, text in alerts %}<div class="perkg-alert"><span class="sev {% if sev == 'good' %}pay-paid{% else %}sev-{{ sev }}{% endif %} fw-bold">{{ title }}</span><div class="small text-muted">{{ text }}</div></div>{% endfor %}</div>
+  </div></div>{% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-6"><div class="card h-100"><div class="dash-card-head"><div><h2>Cost Rs/kg, last 7 days</h2><div class="card-sub">To {{ last|num }}, average of all counts{% if trend_lacks %} · <span class="text-danger">without {{ trend_lacks|join:", "|lower }} on some days</span>{% endif %}</div></div></div><div class="card-body pt-0 pb-2"><div class="chart perkg-chart" id="costTrend"></div></div></div></div>
+  <div class="col-12 col-lg-6"><div class="card h-100"><div class="dash-card-head"><div><h2>Power units/kg, last 7 days</h2><div class="card-sub">To {{ last|num }}{% if trend_target %} · dashed line = target{% endif %}</div></div></div><div class="card-body pt-0 pb-2"><div class="chart perkg-chart" id="powerTrend"></div></div></div></div>
+</div>
+
+{# ---------------------------------------------------------------- power rate and targets #}
+<div class="card mb-3" id="rate"><div class="dash-card-head"><div><h2>Power rate and targets</h2><div class="card-sub">Rate = EB bill amount ÷ units billed. It is used for every date, also the earlier ones.</div></div></div>
+  <form method="post" class="card-body pt-0">{% csrf_token %}<div class="row g-2 align-items-end">
+    {% for key, label, value in settings %}<div class="col-sm-6 col-lg-3"><label class="form-label small mb-0" for="s_{{ key }}">{{ label }}</label>
+      <input id="s_{{ key }}" name="{{ key }}" value="{{ value|default_if_none:'' }}" inputmode="decimal" class="form-control form-control-sm"{% if not can_set %} disabled{% endif %}></div>{% endfor %}
+    {% if can_set %}<div class="col-12"><button class="btn btn-sm btn-primary">Save</button></div>{% endif %}
+  </div></form>
+</div>
+
+{# ---------------------------------------------------------------- calculator #}
+<div class="card mb-3 no-print" id="calc"><div class="dash-card-head"><div><h2>Cost calculator</h2><div class="card-sub">Change any figure to see the cost and margin. Nothing is saved.</div></div></div>
+  <div class="card-body pt-0"><div class="row g-3">
+    <div class="col-12 col-lg-7"><div class="row g-2">
+      <div class="col-6 col-md-4"><label class="form-label small mb-0" for="c_name">Count</label><select id="c_name" class="form-select form-select-sm">{% for c in f.counts %}<option value="{{ forloop.counter0 }}">{{ c.name }}</option>{% empty %}<option value="">-</option>{% endfor %}</select></div>
+      <div class="col-6 col-md-4"><label class="form-label small mb-0" for="c_kgs">Yarn kg</label><input id="c_kgs" type="number" min="0" step="any" class="form-control form-control-sm"></div>
+      {% for key, label, color in parts %}<div class="col-6 col-md-4"><label class="form-label small mb-0" for="c_{{ key }}">{{ label }} (Rs/kg)</label><input id="c_{{ key }}" data-part="{{ label }}" type="number" min="0" step="any" class="form-control form-control-sm"></div>{% endfor %}
+      <div class="col-6 col-md-4"><label class="form-label small mb-0" for="c_price">Selling price (Rs/kg)</label><input id="c_price" type="number" min="0" step="any" class="form-control form-control-sm"></div>
+    </div></div>
+    <div class="col-12 col-lg-5"><div class="perkg-result" aria-live="polite">
+      <div class="day-unit"><span>Cost / kg</span><b id="r_cost"></b></div>
+      <div class="day-unit"><span>Margin / kg</span><b id="r_margin"></b></div>
+      <div class="day-unit"><span>Margin %</span><b id="r_pct"></b></div>
+      <div class="day-unit"><span>Margin on all the kg</span><b id="r_total"></b></div>
+      <div class="small text-muted" id="r_note"></div>
+    </div></div>
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+{{ calc|json_script:"calcData" }}{{ trend_cost|json_script:"costData" }}{{ trend_power|json_script:"powerData" }}{{ trend_target|json_script:"powerTarget" }}
+<script>
+(function () {
+  function read(id) { return JSON.parse(document.getElementById(id).textContent); }
+  function el(id) { return document.getElementById(id); }
+  var charts = [["costTrend", read("costData"), "Rs/kg", "Cost Rs a kg", null, "No production cost on these days"], ["powerTrend", read("powerData"), "units/kg", "EB units a kg", read("powerTarget"), "No Electricity entries on these days"]];
+  function draw() {
+    charts.forEach(function (c) { ERPChart.render(el(c[0]), c[1], {gaps: true, labels: true, decimals: 2, unit: c[2], label: c[3], target: c[4], max: c[4], empty: c[5]}); });
+  }
+  draw();
+  var wait; window.addEventListener("resize", function () { clearTimeout(wait); wait = setTimeout(draw, 150); });
+
+  var counts = read("calcData"), parts = [].slice.call(document.querySelectorAll("#calc [data-part]"));
+  function value(input) { var v = parseFloat(input.value); return isNaN(v) ? null : v; }
+  function rs(v) { return "Rs " + v.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function show() {
+    var cost = parts.reduce(function (sum, i) { return sum + (value(i) || 0); }, 0), price = value(el("c_price")), kgs = value(el("c_kgs")),
+        empty = parts.filter(function (i) { return value(i) === null; }).map(function (i) { return i.dataset.part.toLowerCase(); }),
+        margin = price === null ? null : price - cost;
+    el("r_cost").textContent = rs(cost);
+    el("r_margin").textContent = margin === null ? "–" : rs(margin);
+    el("r_margin").className = margin === null ? "" : margin < 0 ? "text-danger" : "text-success";
+    el("r_pct").textContent = margin === null || !price ? "–" : (margin / price * 100).toFixed(1) + "%";
+    el("r_total").textContent = margin === null || !kgs ? "–" : rs(margin * kgs);
+    el("r_note").textContent = empty.length ? "Counted as 0 because it is empty: " + empty.join(", ") + "." : "";
+  }
+  function load(i) {
+    var c = counts[i];
+    if (c) {
+      el("c_name").value = i; el("c_kgs").value = c.kgs; el("c_price").value = c.price === null ? "" : c.price;
+      parts.forEach(function (input) { var v = c.parts[input.id.slice(2)]; input.value = v === null ? "" : v; });
+    }
+    show();
+  }
+  el("calc").addEventListener("input", function (e) { if (e.target.id !== "c_name") show(); });
+  el("c_name").addEventListener("change", function () { load(this.value); });
+  document.querySelectorAll("[data-calc]").forEach(function (b) {
+    b.addEventListener("click", function () { load(b.dataset.calc); el("calc").scrollIntoView({behavior: "smooth", block: "start"}); });
+  });
+  load(0);
+})();
+</script>
+{% endblock %}

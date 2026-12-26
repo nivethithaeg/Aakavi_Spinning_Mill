@@ -1546,6 +1546,108 @@ class ConversionCostTests(TestCase):
         self.assertFalse(CostSheet.objects.exists() or CostAmount.objects.exists())
 
 
+class CostPerKgTests(TestCase):
+    URL = "/costing/cost-per-kg/?date_from=2026-11-01&date_to=2026-11-02"
+
+    def setUp(self):
+        from core.models import Unit
+        from costing.models import CostAmount, CostHead, CostSheet
+        from electricity.models import ElectricityEntry
+        from spinning.models import ProductionEntry, YarnCount
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("manager", roles.UNIT_MANAGER)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+        self.units = [Unit.objects.create(code=f"U{i}", name=f"Unit {i}") for i in (1, 2, 3)]
+        self.login("admin")
+        for count in ("50s", "2/50"):
+            YarnCount.objects.get_or_create(name=count)
+        for day, count, yarn, used, bags in ((1, "50s", 1000, 1100, 20), (1, "2/50", 1000, 1200, 20), (2, "50s", 500, None, 10)):
+            ProductionEntry.objects.create(date=date(2026, 11, day), unit=self.units[0], count_id=count, processing_kgs=used,
+                                           spinning_kgs=yarn + 50, autoconer_kgs=yarn, bags=bags)
+        ElectricityEntry.objects.create(date=date(2026, 11, 1), unit_1=7000, unit_2=0, unit_3=0)      # the 2nd is not entered
+        sheet = CostSheet.objects.create(date=date(2026, 11, 1), unit=self.units[0])
+        for head, amount in (("Labour salary", 30000), ("Staff salary", 10000), ("Rent", 5000), ("Packing", 999)):
+            CostHead.objects.get_or_create(name=head)
+            CostAmount.objects.create(sheet=sheet, head_id=head, amount=amount)
+
+    def login(self, name):
+        self.client.force_login(User.objects.get(username=name))
+
+    def buy(self, category, quantity, rate, material=""):
+        from purchase.models import Item, PurchaseCategory, PurchaseOrder, Supplier
+        Supplier.objects.get_or_create(name="S"), Item.objects.get_or_create(name="I"), PurchaseCategory.objects.get_or_create(name=category)
+        PurchaseOrder.objects.create(unit=self.units[1], date=date(2026, 10, 1), supplier_id="S", item_id="I", quantity=quantity, rate=rate,
+                                     gst_percent=5, category_id=category, packaging_material=material, invoice_number="1")
+
+    def sell(self, day, count, rate, invoice, category="PSF"):
+        SalesCategory.objects.get_or_create(name=category)
+        SalesRecord.objects.create(date=day, unit=self.units[0], name="R", invoice=invoice, phone_number="9876543210", count=count,
+                                   kgs=100, rate=rate, cgst_percent=0, sgst_percent=0, category_id=category, payment_terms_status="Unpaid", mode="")
+
+    def counts(self, url=URL):
+        return {c["name"]: c for c in self.client.get(url).context["f"]["counts"]}
+
+    def test_cost_from_the_entries(self):
+        from doubling.models import DoublingRecord
+        one = self.counts()["50s"]
+        self.assertEqual(one["missing"], ["Fibre", "Power"])        # nothing bought, no power rate
+        self.assertEqual((one["parts"]["fibre"], one["parts"]["power"], one["margin"]), (None, None, None))
+        self.buy("Material payable", 100, 100), self.buy("Material payable", 300, 120)      # average 115
+        for material, rate in (("Cone", 5), ("Cone Cover", 1), ("Sack", 20)):
+            self.buy("Packaging material", 1000, rate, material)
+        self.sell(date(2026, 10, 5), "2/50", 200, "1"), self.sell(date(2026, 11, 2), "50s", 180, "2")
+        self.sell(date(2026, 11, 2), "50s", 10, "3", "Wastage")
+        url = "/costing/cost-per-kg/"
+        self.assertRedirects(self.client.post(self.URL, {"power_rate": "8", "power_target_U1": "3.4"}), self.URL)
+        self.assertEqual(self.counts()["2/50"]["missing"], ["Doubling"])
+        DoublingRecord.objects.create(date=date(2026, 10, 9), name="L", dc_no="1", unit=self.units[1], issued_kgs=10, count="2/50",
+                                      received_kgs=10, job_charge=12)
+        got = self.counts()
+        single, ply = got["50s"], got["2/50"]
+        # power, labour and rent only over the 2000 kgs of the 1st; fibre only from the entry with Processing Kgs
+        self.assertEqual({k: round(v, 2) for k, v in single["parts"].items()},
+                         {"fibre": D("126.50"), "power": 28, "labour": 20, "doubling": 0, "packing": D("5.20"), "overhead": D("2.50")})
+        self.assertEqual((round(single["cost"], 2), single["price"], round(single["margin"], 2), single["sold_on"]), (D("182.20"), 180, D("-2.20"), None))
+        self.assertEqual((ply["parts"]["doubling"], round(ply["cost"], 2), ply["sold_on"]), (12, D("205.70"), date(2026, 10, 5)))
+        page = self.client.get(self.URL)
+        f = page.context["f"]
+        self.assertEqual((f["kgs"], f["upk"], f["best"]["name"]), (2500, D("3.5"), "50s"))
+        self.assertEqual(round(f["cost"], 2), D("191.60"))          # (182.20 x 1500 + 205.70 x 1000) / 2500
+        self.assertEqual([(u["state"], u["unread"]) for u in f["units"]], [("watch", [date(2026, 11, 2)]), ("", []), ("", [])])
+        self.assertContains(page, "EB units of unit 1: 02-11.")
+        self.assertContains(page, "50s sold below cost")
+        self.assertEqual(self.counts(self.URL + "&unit=U2"), {})
+        # the graph: the 2nd has only fibre-less packing entered, and says so
+        self.assertEqual(page.context["trend_cost"][-2:], [["01-11", 193.95], ["02-11", 5.2]])
+        self.assertEqual((page.context["trend_power"][-2:], page.context["trend_target"]), ([["01-11", 3.5], ["02-11", None]], 3.4))
+        self.assertEqual(page.context["trend_lacks"], ["Fibre", "Power", "Labour"])
+        for kind in ("xlsx", "pdf", "csv"):
+            self.assertEqual(self.client.get(self.URL + "&export=" + kind).status_code, 200)
+        for query in ("", "?date_from=x&date_to=", "?date_from=2027-01-01&unit=zz", "?date_from=2026-11-05&date_to=2026-11-01"):
+            self.assertEqual(self.client.get(url + query).status_code, 200, query)
+
+    def test_power_amount_of_the_conversion_cost_page_is_used_first(self):
+        from costing.models import CostAmount, CostHead, CostSheet
+        CostHead.objects.get_or_create(name="Power")
+        CostAmount.objects.create(sheet=CostSheet.objects.get(), head_id="Power", amount=50000)
+        self.client.post(self.URL, {"power_rate": "8"})
+        self.assertEqual(self.counts()["50s"]["parts"]["power"], 25)
+
+    def test_who_may_see_and_change(self):
+        from core.models import Config
+        self.client.post(self.URL, {"power_rate": "8.6", "power_target_U1": "3.4"})
+        self.client.post(self.URL, {"power_rate": "-1", "power_target_U1": "9"})        # wrong: nothing saved
+        self.assertEqual(Config.get("power_rate"), "8.6")
+        self.assertEqual(Config.get("power_target_U1"), "3.4")
+        self.client.post(self.URL, {"power_rate": "8.6", "power_target_U1": ""})        # emptied
+        self.assertIsNone(self.client.get(self.URL).context["f"]["units"][0]["target"])
+        self.login("owner")
+        self.assertContains(self.client.get("/"), "Cost &amp; Power per kg")
+        self.assertNotContains(self.client.get(self.URL), ">Save<")
+        self.assertEqual(self.client.post(self.URL, {"power_rate": "1"}).status_code, 403)
+        self.login("manager")
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+
 class PendingOrderTests(TestCase):
     def setUp(self):
         from spinning.models import YarnCount

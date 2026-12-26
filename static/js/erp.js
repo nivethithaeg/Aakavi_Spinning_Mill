@@ -143,15 +143,24 @@ window.ERPChart = {
         s += `<path class="bar" d="M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${y(0)} Z"/>`;
         if (opts.labels) s += `<text class="cap" x="${x(i)}" y="${y0 - 6}" text-anchor="middle">${opts.decimals ? p[1].toFixed(opts.decimals) : Math.round(p[1]).toLocaleString("en-IN")}</text>`;
       });
+    } else if (opts.gaps) {     // days without a value are left out: the line joins the days that have one
+      const known = points.map((p, i) => [i, p[1]]).filter(p => p[1] != null);
+      if (known.length) s += `<path class="line" d="${known.map((p, k) => (k ? "L" : "M") + x(p[0]) + "," + y(p[1])).join(" ")}"/>`;
+      known.forEach(p => {
+        s += `<circle class="dot" r="4" cx="${x(p[0])}" cy="${y(p[1])}"/>`;
+        if (opts.labels) s += `<text class="cap" x="${x(p[0])}" y="${y(p[1]) - 9}" text-anchor="${p[0] === n - 1 ? "end" : p[0] ? "middle" : "start"}">${p[1].toFixed(opts.decimals || 0)}</text>`;
+      });
+      if (opts.target) s += `<line class="target" x1="${m.l}" x2="${W - m.r}" y1="${y(opts.target)}" y2="${y(opts.target)}"/>`;
+      if (!known.length) s += `<text class="none" x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">${opts.empty || "No entries"}</text>`;
     } else {
       const d = points.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[1])).join(" ");
       s += `<path class="area" d="${d} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z"/><path class="line" d="${d}"/>`;
     }
-    s += `<line class="xhair" y1="${m.t}" y2="${m.t + ih}" x1="-10" x2="-10" visibility="hidden"/><circle class="dot" r="4" cx="-10" cy="-10" visibility="hidden"/>`;
+    s += `<line class="xhair" y1="${m.t}" y2="${m.t + ih}" x1="-10" x2="-10" visibility="hidden"/><circle class="dot at" r="4" cx="-10" cy="-10" visibility="hidden"/>`;
     s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
     el.innerHTML = s + '<div class="chart-tip"></div>';
     const svg = el.querySelector("svg"), tip = el.querySelector(".chart-tip");
-    const xh = svg.querySelector(".xhair"), dot = svg.querySelector(".dot");
+    const xh = svg.querySelector(".xhair"), dot = svg.querySelector(".dot.at");
     svg.querySelector(".hit").addEventListener("mousemove", ev => {
       const r = svg.getBoundingClientRect();
       const px = (ev.clientX - r.left) * W / r.width;
@@ -159,7 +168,8 @@ window.ERPChart = {
       i = Math.max(0, Math.min(n - 1, i));
       const p = points[i];
       xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
-      if (kind !== "bar") { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible"); }
+      if (kind !== "bar") dot.setAttribute("visibility", "hidden");
+      if (kind !== "bar" && !(opts.gaps && p[1] == null)) { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible"); }
       tip.style.display = "block";
       tip.style.left = (x(i) / W * r.width) + "px";
       tip.style.top = (y(p[1] == null ? 0 : p[1]) / H * r.height) + "px";
