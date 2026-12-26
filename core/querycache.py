@@ -13,6 +13,7 @@ import re
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from functools import lru_cache
 from hashlib import sha256
 
@@ -98,6 +99,16 @@ def _kept_execute_sql(self, result_type=MULTI, *args, **kwargs):
 
 
 SQLCompiler.execute_sql = _kept_execute_sql
+
+
+@contextmanager
+def kept_rows():
+    """Keeps and uses rows as during a GET, for work outside a request (core.warm)."""
+    _now.page = _Page()
+    try:
+        yield
+    finally:
+        _now.page = None
 
 
 class QueryCacheMiddleware:

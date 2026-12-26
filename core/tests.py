@@ -2188,6 +2188,28 @@ class StockTests(TestCase):
             self.assertEqual(kgs(), before)
             self.assertNotContains(self.client.get("/alerts/menu/"), "Stock below zero")
 
+    def test_sign_in_page_reads_the_dashboard_ahead(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from core import warm
+        cache.clear()
+        self.addCleanup(cache.clear)
+        user = User.objects.create_superuser("signer", "", "x")
+        UserProfile.objects.create(user=user, role=roles.ADMIN)
+        visitor = Client()
+        with mock.patch("core.warm.threading.Thread") as thread, mock.patch("core.warm._last", -warm.EVERY):
+            self.assertEqual(visitor.get("/accounts/login/").status_code, 200)
+            thread.assert_not_called()          # rows are not kept: nothing to read ahead
+            with self.settings(REPORT_CACHE_SECONDS=300):
+                visitor.get("/accounts/login/"), visitor.get("/accounts/login/")
+                self.assertEqual(thread.call_count, 1)
+        with self.settings(REPORT_CACHE_SECONDS=300):
+            warm.warm_dashboard()
+            self.assertRedirects(visitor.post("/accounts/login/", {"username": "signer", "password": "x"}), "/", fetch_redirect_response=False)
+            with CaptureQueriesContext(connection) as ran:
+                self.assertEqual(visitor.get("/").status_code, 200)
+            self.assertLessEqual(len(ran), 12)
+
     def test_pages_use_kept_rows_until_they_change(self):
         from unittest import mock
         from django.core.cache import cache

@@ -12,6 +12,7 @@ from core.dashboard import dashboard
 from core.inventory import inventory, inventory_transfers
 from core.masters import MASTERS, master_history
 from core.names import name_add
+from core.warm import SignIn
 from costing import views as costing
 from costing.per_kg_page import cost_per_kg
 from daily_attendance import views as attendance
@@ -30,7 +31,7 @@ admin.site.site_title = "AAKAVI ERP admin"
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("accounts/login/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),
+    path("accounts/login/", SignIn.as_view(), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("accounts/password/", auth_views.PasswordChangeView.as_view(success_url="/"), name="password_change"),
 
