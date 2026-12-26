@@ -1524,19 +1524,25 @@ class ConversionCostTests(TestCase):
         heads = {h.name: h.pk for h in CostHead.objects.all()}
         url = "/costing/conversion-cost/entry/?date=2026-11-01&unit=U1"
         self.assertEqual(self.client.post(url, {"spindles": "12096", "target_kgs": "2300", f"head_{heads['Labour salary']}": "50000",
-                                                f"head_{heads['Staff salary']}": "120000", "new_name_1": "Power",
+                                                "head_first1": "120000", "new_name_1": "Power",
                                                 "new_amount_1": "0"}).status_code, 302)
         page = self.client.get("/costing/conversion-cost/?date=2026-11-01")
         one = page.context["tables"][0]
         self.assertEqual([t["unit_no"] for t in page.context["tables"]], ["1", "2", "3"])     # a table a unit
         self.assertEqual((one["spindles"], one["actual"], one["target"], one["count"]), (12096, 2000, 2300, 55))  # (60x1500 + 40x500) / 2000
         self.assertEqual([(h, a, round(p, 2), round(q, 2)) for h, a, p, q, _ in one["rows"]],
-                         [("Labour salary", 50000, 25, D("21.74")), ("Staff salary", 120000, 60, D("52.17")), ("Power", 0, 0, 0)])
+                         [("Mill staff", 120000, 60, D("52.17")), ("Labour salary", 50000, 25, D("21.74")), ("Power", 0, 0, 0)])
         self.assertEqual((one["total"], round(one["cc_actual"], 2), round(one["cc_target"], 2)), (170000, D("1.55"), D("1.34")))
         self.assertEqual(page.context["tables"][1]["rows"], [])
         self.assertEqual(self.client.get(url.replace("11-01", "11-02")).context["spindles"], 12096)   # spindles carried forward
         self.assertEqual(self.client.get("/costing/conversion-cost/?date=2026-11-01&export=xlsx").status_code, 200)
         from costing.models import CostAmount, CostSheet
+        # Staff salary, the old head: only on the day that has an amount of it
+        names = lambda: [h.name for h, *_ in self.client.get(url).context["heads"]]
+        self.assertEqual(names(), ["Office staff", "Mill staff", "Labour salary", "Power"])
+        old = CostAmount.objects.create(sheet=CostSheet.objects.get(), head_id="Staff salary", amount=5)
+        self.assertIn("Staff salary", names())
+        old.delete()
         labour = CostAmount.objects.get(head_id="Labour salary")
         self.client.post(f"/costing/conversion-cost/amount/{labour.pk}/delete/")                        # no reason: kept
         self.assertTrue(CostAmount.objects.filter(pk=labour.pk).exists())
@@ -1544,6 +1550,49 @@ class ConversionCostTests(TestCase):
         self.assertEqual(self.client.get("/costing/conversion-cost/?date=2026-11-01").context["tables"][0]["total"], 120000)
         self.client.post(f"/costing/conversion-cost/{CostSheet.objects.get().pk}/delete/", {"change_reason": "wrong"})
         self.assertFalse(CostSheet.objects.exists() or CostAmount.objects.exists())
+        # Amount: the total = the total spindles x the Amount, for every unit; the Office staff starts with its salary per spindle
+        from daily_attendance.models import OfficeStaff, TotalSpindles
+        boxes = lambda at=url: {h.name: (h.key, value, rate) for h, value, rate in self.client.get(at).context["heads"]}
+        self.assertEqual(boxes()["Office staff"][1:], ("", ""))
+        TotalSpindles.objects.create(spindles=39000)
+        OfficeStaff.objects.create(name="A", salary=30000, date=date(2026, 10, 31)), OfficeStaff.objects.create(name="B", salary=20000, date=date(2026, 10, 31))
+        self.assertContains(self.client.get(url), "Salary per spindle of unit 1, from Daily attendance entry: 1.282")
+        self.assertEqual(boxes()["Office staff"][2], "1.282051")
+        amounts = lambda: {(a.sheet.unit_id, a.head_id): a.amount for a in CostAmount.objects.all()}
+        # Mill staff and Labour salary: the unit's total salary x the Amount
+        from daily_attendance.models import LabourSalary, MillStaff
+        page = self.client.post(url, {"spindles": "12096", f"rate_{boxes()['Mill staff'][0]}": "2", f"rate_{boxes()['Labour salary'][0]}": "2"})
+        self.assertEqual(page.context["errors"], [f"{n}: enter the {n} of unit 1 in Daily attendance entry, or only the Total Amt."
+                                                  for n in ("Mill staff", "Labour salary")])
+        for i, u in enumerate(units, 1):
+            MillStaff.objects.create(name="Q", salary=10000 * i, unit=u, date=date(2026, 10, 31)), MillStaff.objects.create(name="R", salary=3000, unit=u, date=date(2026, 10, 31))
+            MillStaff.objects.create(name="Q", salary=99, unit=u, date=date(2026, 10, 1)), MillStaff.objects.create(name="Q", salary=77, unit=u, date=date(2026, 11, 2))
+        LabourSalary.objects.create(date=date(2026, 10, 30), unit_1=1, unit_2=2, unit_3=40000)
+        LabourSalary.objects.create(date=date(2026, 11, 1), unit_1=20000, unit_2=30000)      # unit 3 not entered: its last one
+        self.assertContains(self.client.get(url), "Total mill staff salary of unit 1 (31-10-2026): 13,000.00 × Amount")
+        self.assertContains(self.client.get(url), "Total labour salary of unit 1 (01-11-2026): 20,000.00 × Amount")
+        for unit, spindles in (("U1", "12096"), ("U2", "10000"), ("U3", "9000")):
+            at = url.replace("U1", unit)
+            key = {name: box[0] for name, box in boxes(at).items()}
+            self.client.post(at, {"spindles": spindles, f"rate_{key['Office staff']}": "1.282051", f"rate_{key['Mill staff']}": "1.5",
+                                  f"head_{key['Mill staff']}": "7", f"rate_{key['Labour salary']}": "2", "new_name_1": "Rent", "new_rate_1": "0.25"})
+        got = amounts()
+        self.assertEqual([got[u, "Office staff"] for u in ("U1", "U2", "U3")], [D("15507.69"), D("12820.51"), D("11538.46")])
+        self.assertEqual([got["U1", name] for name in ("Mill staff", "Labour salary", "Rent")], [19500, 40000, 3024])
+        self.assertEqual([got[u, name] for u in ("U2", "U3") for name in ("Mill staff", "Labour salary")], [34500, 60000, 49500, 80000])
+        back = boxes()
+        self.assertEqual((back["Mill staff"][2], back["Labour salary"][2], back["Rent"][2]), ("1.5", "2", "0.25"))    # shown again
+        self.assertEqual((D(back["Office staff"][2]) * 12096).quantize(D("0.01")), D("15507.69"))
+        page = self.client.post(url, {"spindles": "", f"rate_{back['Rent'][0]}": "2"})
+        self.assertEqual(page.context["errors"], ["Rent: enter the Total spindles, or only the Total Amt."])
+        self.assertEqual(amounts(), got)
+        CostSheet.objects.all().delete()
+        OfficeStaff.objects.create(name="A", salary=39000, date=date(2026, 11, 2))
+        self.assertEqual([self.client.get(url.replace("11-01", d)).context["office"] for d in ("11-02", "11-09")], [1, 1])      # the last entry
+        self.assertEqual(round(self.client.get(url).context["office"], 3), D("1.282"))
+        # unit-wise: the staff of the unit and the staff of all the units
+        OfficeStaff.objects.create(name="C", salary=78000, unit=units[1], date=date(2026, 11, 2))
+        self.assertEqual([self.client.get(url.replace("11-01", "11-02").replace("U1", u)).context["office"] for u in ("U1", "U2", "U3")], [1, 3, 1])
 
 
 class CostPerKgTests(TestCase):
@@ -1743,19 +1792,20 @@ class OfficeStaffTests(TestCase):
         url, new = "/daily-attendance/", "/daily-attendance/staff/new/"
         rows = lambda: [(o.name, per and round(per, 3)) for o, per, *_ in self.client.get(url).context["tables"][0]["rows"]]
         login("admin")
-        self.assertRedirects(self.client.post(new, {"name": "Ravi", "salary": "20000"}), url)
+        self.assertRedirects(self.client.post(new, {"date": "2026-12-20", "name": "Ravi", "salary": "20000"}), url)
         self.assertEqual(rows(), [("Ravi", None)])                       # no total spindles yet
         self.client.post(url, {"spindles": "25000"})
-        self.client.post(new, {"name": "Mani", "salary": "15000.50"})
+        self.client.post(new, {"date": "2026-12-20", "name": "Mani", "salary": "15000.50"})
         self.assertEqual(rows(), [("Ravi", D("0.8")), ("Mani", D("0.6"))])
+        self.assertEqual(list(self.client.post(new, {"date": "", "name": "x", "salary": "1"}).context["form"].errors), ["date"])
         table = self.client.get(url).context["tables"][0]
         self.assertEqual((table["total"], table["total_per"]), (D("35000.50"), D("35000.50") / 25000))
-        for data, field in (({"name": "", "salary": "1"}, "name"), ({"name": "x", "salary": "0"}, "salary"), ({"name": "x", "salary": ""}, "salary")):
+        for data, field in (({"date": "2026-12-20", "name": "", "salary": "1"}, "name"), ({"date": "2026-12-20", "name": "x", "salary": "0"}, "salary"), ({"date": "2026-12-20", "name": "x", "salary": ""}, "salary")):
             self.assertEqual(list(self.client.post(new, data).context["form"].errors), [field])
         for kind in ("xlsx", "pdf", "csv"):
             self.assertEqual(self.client.get(url + "?export=" + kind).status_code, 200)
         at = f"{url}staff/{OfficeStaff.objects.get(name='Ravi').pk}/"
-        self.client.post(at + "edit/", {"name": "Ravi", "salary": "25000", "change_reason": "raise"})
+        self.client.post(at + "edit/", {"date": "2026-12-20", "name": "Ravi", "salary": "25000", "change_reason": "raise"})
         self.assertEqual(rows()[0], ("Ravi", 1))
         self.client.post(at + "delete/", {"change_reason": "left"})
         self.assertEqual(rows(), [("Mani", D("0.6"))])
@@ -1765,11 +1815,11 @@ class OfficeStaffTests(TestCase):
         mill, add = lambda: self.client.get(url).context["tables"][1], "/daily-attendance/mill-staff/new/"
         self.assertNotContains(self.client.get(add), "per spindle")
         Unit.objects.create(code="U1", name="Unit 1"), Unit.objects.create(code="U2", name="Unit 2")
-        page = self.client.post(add, {"name": "Kumar", "salary": "12000"})
+        page = self.client.post(add, {"date": "2026-12-20", "name": "Kumar", "salary": "12000"})
         self.assertEqual(list(page.context["form"].errors), ["unit"])
         self.assertEqual([c[1] for c in page.context["form"].fields["unit"].choices][1:], ["1", "2"])
-        self.client.post(add, {"name": "Kumar", "unit": "U1", "salary": "12000"})
-        self.client.post(add, {"name": "Selvi", "unit": "U2", "salary": "11000"})
+        self.client.post(add, {"date": "2026-12-20", "name": "Kumar", "unit": "U1", "salary": "12000"})
+        self.client.post(add, {"date": "2026-12-20", "name": "Selvi", "unit": "U2", "salary": "11000"})
         self.assertEqual([o.unit_no for o, *_ in mill()["rows"]], ["1", "2"])
         for q, office, names, total in (("U2", 2, ["Selvi"], 11000), ("", 2, ["Kumar", "Selvi"], 23000), ("U9", 2, ["Kumar", "Selvi"], 23000)):
             first, second = self.client.get(url, {"unit": q}).context["tables"]             # the office staff has no unit
@@ -1778,17 +1828,75 @@ class OfficeStaffTests(TestCase):
         self.assertEqual(([o.name for o, *_ in mill()["rows"]], mill()["total"], mill()["per_spindle"]), (["Kumar", "Selvi"], 23000, False))
         self.assertEqual(len(rows()), 2)
         self.assertContains(self.client.get(url), "Salary per spindle", count=1)
-        self.assertIn("Mill staff,2,Selvi,2,11000.00,\r\nMill staff,,Total,,23000.00,", self.client.get(url + "?export=csv").content.decode())
+        self.assertIn("Mill staff,2,20-12-2026,Selvi,2,11000.00,\r\nMill staff,,,Total,,23000.00,", self.client.get(url + "?export=csv").content.decode())
         one = f"/daily-attendance/mill-staff/{mill()['rows'][0][0].pk}/"
-        self.client.post(one + "edit/", {"name": "Kumar", "unit": "U2", "salary": "13000", "change_reason": "raise"})
+        self.client.post(one + "edit/", {"date": "2026-12-20", "name": "Kumar", "unit": "U2", "salary": "13000", "change_reason": "raise"})
         self.assertEqual(mill()["total"], 24000)
         self.client.post(one + "delete/", {"change_reason": "left"})
         self.assertEqual(mill()["total"], 11000)
+        # date-wise: newest first, a row from before the date was added last, and From / To for every table
+        self.client.post(new, {"date": "2026-12-22", "name": "Ravi", "salary": "500"})
+        OfficeStaff.objects.create(date=None, name="Old", salary=1)
+        names = lambda q="": [o.name for o, *_ in self.client.get(url + q).context["tables"][0]["rows"]]
+        self.assertEqual(names(), ["Ravi", "Ravi", "Mani", "Old"])
+        self.assertEqual((names("?date_from=2026-12-21"), names("?date_to=2026-12-21"), names("?date_from=x")), (["Ravi"], ["Ravi", "Mani"], names()))
+        self.assertEqual([c[1] for c in self.client.get(new).context["form"].fields["unit"].choices], ["All", "1", "2"])
+        self.client.post(new, {"date": "2026-12-01", "name": "One", "unit": "U1", "salary": "7"})
+        self.assertEqual([("One" in names("?unit=" + u), "Ravi" in names("?unit=" + u)) for u in ("U1", "U2")], [(True, True), (False, True)])
+        self.assertContains(self.client.get(url), "<td>All</td>")
+        page = self.client.get(url + "?date_from=2026-12-22&unit=U2")
+        self.assertEqual((page.context["tables"][0]["total"], page.context["tables"][1]["rows"]), (500, []))
+        self.assertEqual(self.client.get(url + "?export=xlsx").status_code, 200)
         login("owner")
         self.assertEqual(self.client.get(add).status_code, 403)
         self.assertNotContains(self.client.get(url), "New entry")
         self.assertEqual(self.client.get(new).status_code, 403)
         self.assertEqual(self.client.post(at + "delete/", {"change_reason": "x"}).status_code, 403)
+
+
+class LabourSalaryTests(TestCase):
+    def test_salary_of_the_units_on_a_date(self):
+        from core.models import AuditLog
+        from daily_attendance.models import LabourSalary
+        for name, role in (("owner", roles.OWNER), ("admin", roles.ADMIN), ("manager", roles.UNIT_MANAGER)):
+            UserProfile.objects.create(user=User.objects.create_user(name, "", "x"), role=role)
+        login = lambda name: self.client.force_login(User.objects.get(username=name))
+        url, new = "/daily-attendance/", "/daily-attendance/labour-salary/new/"
+        table = lambda q="": self.client.get(url + q).context["labour"]
+        first = dict(date="2026-12-10", unit_1="50000", unit_2="40000.50", unit_3="30000")
+        login("admin")
+        self.assertContains(self.client.get(url), "No labour salary yet.")
+        self.assertRedirects(self.client.post(new, first), url + "#labour-salary", fetch_redirect_response=False)
+        self.client.post(new, dict(first, date="2026-12-12", unit_2="", unit_3=""))              # units left empty: 0
+        page = self.client.get(url)
+        for i in (1, 2, 3):
+            self.assertContains(page, f"Total labour salary Unit {i}")
+        self.assertEqual([(f"{o.date:%d}", o.unit_1, o.unit_2, o.unit_3) for o in table()["rows"]],
+                         [("12", 50000, 0, 0), ("10", 50000, D("40000.50"), 30000)])
+        self.assertEqual(table()["totals"], [100000, D("40000.50"), 30000])
+        for q, count in (("?date_from=2026-12-11", 1), ("?date_to=2026-12-11", 1), ("?date_from=x", 2), ("?date_from=2027-01-01", 0)):
+            self.assertEqual(len(table(q)["rows"]), count, q)
+        for change, field in ((dict(date="2026-12-10"), "date"), (dict(date="2099-01-01"), "date"), (dict(date="2026-12-13", unit_1="-1"), "unit_1"),
+                              (dict(date="2026-12-13", unit_1="", unit_2="0", unit_3=""), "__all__")):
+            self.assertEqual(list(self.client.post(new, dict(first, **change)).context["form"].errors), [field], change)
+        self.assertIn("Labour salary,2,10-12-2026,,2,40000.50,", self.client.get(url + "?export=csv").content.decode())
+        for kind in ("xlsx", "pdf"):
+            self.assertEqual(self.client.get(url + "?export=" + kind).status_code, 200)
+        at = f"/daily-attendance/labour-salary/{LabourSalary.objects.get(date='2026-12-10').pk}/"
+        self.client.post(at + "edit/", dict(first, unit_3="1"))                                   # no reason: not saved
+        self.assertEqual(table()["totals"][2], 30000)
+        self.client.post(at + "edit/", dict(first, unit_3="35000", change_reason="wrong"))
+        self.assertEqual(table()["totals"][2], 35000)
+        self.client.post(at + "delete/", {"change_reason": "wrong"})
+        self.assertEqual(len(table()["rows"]), 1)
+        self.client.post(f"/activity-log/{AuditLog.objects.get(action='DELETE').pk}/restore/")
+        self.assertEqual(len(table()["rows"]), 2)
+        login("owner")
+        self.assertNotContains(self.client.get(url), "New entry")
+        self.assertEqual(self.client.get(new).status_code, 403)
+        self.assertEqual(self.client.post(at + "delete/", {"change_reason": "x"}).status_code, 403)
+        login("manager")
+        self.assertEqual(self.client.get(url).status_code, 403)
 
 
 class ElectricityTests(TestCase):

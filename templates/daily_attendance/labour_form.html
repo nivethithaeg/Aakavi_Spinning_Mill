@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1><a href="{% url 'daily_attendance' %}#labour-salary" class="btn btn-sm btn-link">Back</a></div>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="card mb-3"><div class="card-body"><div class="row g-2">
+{% for field in form %}{% include "core/_field.html" %}{% endfor %}
+  </div></div></div>
+  <button class="btn btn-primary">Save</button>
+</form>
+{% endblock %}

@@ -8,10 +8,13 @@
 
 A.P (actual production) = the spinning kgs of that unit's Production entries on the date.
 Average count = sum of count x spinning kgs / the spinning kgs, of the same entries ("60s" counts 60, "2/50" counts 25).
-T.P (target production), the total spindles and the amounts are typed in on the entry page.
+T.P (target production), the total spindles and the costs are typed in on the entry page. A cost is typed as its total, or as
+an Amount: then its total = the total spindles of the unit x the Amount; for the Mill staff the unit's total mill staff salary
+x the Amount and for the Labour salary the unit's total labour salary x the Amount, both of the Daily attendance entry page.
+The Amount of the Office staff starts as the total Salary per spindle of the unit's office staff there. Only the totals are stored.
 """
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -26,6 +29,8 @@ from django.views.decorators.http import require_POST
 from core.exports import export
 from core.models import Unit, full_control, has_perm, user_unit_ids
 from core.views import need
+from daily_attendance.models import MillStaff
+from daily_attendance.views import labour_salary, office_per_spindle, staff_salary
 from doubling.views import unit_no
 from spinning.models import ProductionEntry
 
@@ -33,6 +38,15 @@ from .models import CostAmount, CostHead, CostSheet
 
 ZERO = Decimal("0")
 NEW_HEADS = 1        # blank rows on the entry page for new cost heads; "+ Add cost head" adds more
+
+
+OFFICE, MILL, LABOUR = "Office staff", "Mill staff", "Labour salary"
+FIRST = [OFFICE, MILL, LABOUR]      # these heads first, then the others in the order they were added
+RETIRED = {"Staff salary"}      # now Office staff and Mill staff: shown only on the days that have an amount of it
+
+
+def head_order(name):
+    return FIRST.index(name) if name in FIRST else len(FIRST)
 
 
 def count_number(name):
@@ -79,6 +93,7 @@ def unit_sheet(unit, day):
     actual, count = production(unit.code, day)
     target = sheet.target_kgs if sheet else ZERO
     amounts = list(sheet.amounts.order_by("head__id").values_list("head_id", "amount", "pk")) if sheet else []
+    amounts.sort(key=lambda a: head_order(a[0]))
     rows = [(head, amount, _per(amount, actual), _per(amount, target), pk) for head, amount, pk in amounts]
     total = sum((a for _, a, _ in amounts), ZERO)
     per_actual, per_target = _per(total, actual), _per(total, target)
@@ -132,6 +147,15 @@ def _amount(text, label, errors):
     return value
 
 
+def amount_of(total, base, places):
+    """The Amount that gives this total, None when it needs more decimal places (then the total itself was typed)."""
+    for n in range(places + 1):
+        rate = (total / base).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP) if base else ZERO
+        if rate and (rate * base).quantize(Decimal("0.01"), ROUND_HALF_UP) == total:
+            return f"{rate:f}"
+    return None
+
+
 def cost_entry(request):
     """The typed-in figures of one unit on one date: spindles, T.P and the amount of each cost head."""
     need(request, "costing", "edit")
@@ -140,7 +164,17 @@ def cost_entry(request):
     sheet = CostSheet.objects.filter(unit=unit, date=day).first()
     last = sheet or CostSheet.objects.filter(unit=unit, date__lt=day).order_by("-date").first()
     saved = dict(sheet.amounts.values_list("head_id", "amount")) if sheet else {}
-    heads = list(CostHead.objects.all())
+    heads = [h for h in CostHead.objects.all() if h.name not in RETIRED - set(saved)]
+    missing = [name for name in FIRST if name not in {h.name for h in heads}]       # added with their first amount
+    heads = sorted(heads + [CostHead(name=name) for name in missing], key=lambda h: head_order(h.name))
+    for h in heads:
+        h.key = h.pk or f"first{FIRST.index(h.name)}"       # of its box on the page
+    office = office_per_spindle(day, unit.code)        # None without office staff or total spindles there
+    # what the Amount of these heads is multiplied by, and its date; of the other heads it is the total spindles
+    salary = {MILL: staff_salary(MillStaff, day, unit.code), LABOUR: labour_salary(day, unit.code)}
+    for h in heads:
+        h.salary, h.salary_date = salary.get(h.name, (None, None))
+        h.on_salary = h.name in salary
     back = reverse("conversion_cost") + f"?date={day:%Y-%m-%d}"
     errors, data = [], request.POST
     # the new-head rows sent: new_name_1, new_name_2, ... ("+ Add cost head" numbers them on)
@@ -150,12 +184,24 @@ def cost_entry(request):
         target = _amount(data.get("target_kgs"), "T.P", errors)
         if spindles is not None and spindles != int(spindles):
             errors.append("Total spindles: enter a whole number.")
-        amounts = {h.name: _amount(data.get(f"head_{h.pk}"), h.name, errors) for h in heads}
+
+        def total(key, rate_key, label):
+            rate = _amount(data.get(rate_key), f"{label}, Amount", errors)
+            if rate is None:
+                return _amount(data.get(key), label, errors)
+            base = salary[label][0] if label in salary else spindles
+            if not base:
+                errors.append(f"{label}: enter the {label} of unit {unit_no(unit.code)} in Daily attendance entry, or only the Total Amt."
+                              if label in salary else f"{label}: enter the Total spindles, or only the Total Amt.")
+                return None
+            return (base * rate).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+        amounts = {h.name: total(f"head_{h.key}", f"rate_{h.key}", h.name) for h in heads}
         new = []
         known = {h.name.casefold(): h.name for h in heads}
         for i in numbers:
             name = " ".join(data.get(f"new_name_{i}", "").split())
-            amount = _amount(data.get(f"new_amount_{i}"), name or f"New cost head {i}", errors)
+            amount = total(f"new_amount_{i}", f"new_rate_{i}", name or f"New cost head {i}")
             if name and name.casefold() in known:
                 amounts[known[name.casefold()]] = amount if amount is not None else amounts.get(known[name.casefold()])
             elif name:
@@ -174,17 +220,26 @@ def cost_entry(request):
                     if amount is None:
                         CostAmount.objects.filter(sheet=sheet, head_id=name).delete()
                     else:
+                        if name in missing:
+                            CostHead.objects.get_or_create(name=name)
                         CostAmount.objects.update_or_create(sheet=sheet, head_id=name, defaults={"amount": amount})
             messages.success(request, f"Saved: Unit {unit_no(unit.code)} conversion cost, {day:%d-%m-%Y}.")
             return redirect(back)
     actual, count = production(unit.code, day)
+
+    def rate_of(name):
+        if name in saved:
+            base, places = (salary[name][0], 4) if name in salary else (sheet.spindles, 8 if name == OFFICE else 3)
+            return amount_of(saved[name], base, places) or ""
+        return f"{office.quantize(Decimal('0.000001'), ROUND_HALF_UP).normalize():f}" if name == OFFICE and office else ""
+
     return render(request, "costing/cost_entry.html", {
         "title": f"Conversion cost · Unit {unit_no(unit.code)} · {day:%d-%m-%Y}", "back": back, "errors": errors,
         "spindles": data.get("spindles", last.spindles if last else ""),
         "target_kgs": data.get("target_kgs", (sheet.target_kgs.normalize() if sheet else "")),
-        "heads": [(h, data.get(f"head_{h.pk}", saved.get(h.name, ""))) for h in heads],
-        "new_rows": [(i, data.get(f"new_name_{i}", ""), data.get(f"new_amount_{i}", "")) for i in numbers],
-        "actual": actual, "count": count,
+        "heads": [(h, data.get(f"head_{h.key}", saved.get(h.name, "")), data.get(f"rate_{h.key}", rate_of(h.name))) for h in heads],
+        "new_rows": [(i, data.get(f"new_name_{i}", ""), data.get(f"new_amount_{i}", ""), data.get(f"new_rate_{i}", "")) for i in numbers],
+        "actual": actual, "count": count, "office": office, "unit_label": unit_no(unit.code), "office_head": OFFICE,
     })
 
 

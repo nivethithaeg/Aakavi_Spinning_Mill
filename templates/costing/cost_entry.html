@@ -15,21 +15,24 @@
   </div></div></div>
   <div class="card mb-3"><div class="card-header fw-semibold">Cost amounts (Rs)</div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Cost head</th><th class="num" style="width:14rem">Total Amt</th>
+      <thead><tr><th>Cost head</th><th class="num" style="width:11rem">Amount</th><th class="num" style="width:14rem">Total Amt</th>
         <th class="num">A.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="actual">{{ actual|num }}</span> kgs</div></th>
         <th class="num">T.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="target"></span> kgs</div></th></tr></thead><tbody>
-      {% for head, value in heads %}<tr><td><label for="head_{{ head.pk }}" class="mb-0">{{ head.name }}</label></td>
-        <td><input id="head_{{ head.pk }}" name="head_{{ head.pk }}" value="{{ value }}" inputmode="decimal" class="form-control form-control-sm text-end" data-amount></td>
+      {% for head, value, rate in heads %}<tr><td><label for="head_{{ head.key }}" class="mb-0">{{ head.name }}</label>{% if head.name == office_head %}<div class="small text-muted">{% if office is None %}Enter the Office staff and Total spindles in <a href="{% url 'daily_attendance' %}">Daily attendance entry</a> to have the Amount filled in{% else %}Salary per spindle of unit {{ unit_label }}, from Daily attendance entry: {{ office|num:3 }}{% endif %}</div>{% endif %}
+          <div class="small text-muted">{% if not head.on_salary %}Total spindles × Amount{% elif head.salary %}Total {{ head.name|lower }}{% if head.name == "Mill staff" %} salary{% endif %} of unit {{ unit_label }}{% if head.salary_date %} ({{ head.salary_date|date:"d-m-Y" }}){% endif %}: {{ head.salary|num:2 }} × Amount{% else %}Enter the {{ head.name }} of unit {{ unit_label }} in <a href="{% url 'daily_attendance' %}">Daily attendance entry</a> to use the Amount{% endif %}</div></td>
+        <td><input name="rate_{{ head.key }}" value="{{ rate }}" inputmode="decimal" aria-label="{{ head.name }}, amount" class="form-control form-control-sm text-end" data-rate{% if head.on_salary %} data-base="{{ head.salary|default_if_none:0 }}"{% endif %}></td>
+        <td><input id="head_{{ head.key }}" name="head_{{ head.key }}" value="{{ value }}" inputmode="decimal" class="form-control form-control-sm text-end" data-amount></td>
         <td class="num" data-per="actual"></td><td class="num" data-per="target"></td></tr>{% endfor %}
-      {% for i, name, amount in new_rows %}<tr data-new-row><td><input name="new_name_{{ i }}" value="{{ name }}" placeholder="New cost head (e.g. Power)" aria-label="New cost head {{ i }}" class="form-control form-control-sm"></td>
+      {% for i, name, amount, rate in new_rows %}<tr data-new-row><td><input name="new_name_{{ i }}" value="{{ name }}" placeholder="New cost head (e.g. Power)" aria-label="New cost head {{ i }}" class="form-control form-control-sm"></td>
+        <td><input name="new_rate_{{ i }}" value="{{ rate }}" inputmode="decimal" aria-label="Rate of new cost head {{ i }}" class="form-control form-control-sm text-end" data-rate></td>
         <td><input name="new_amount_{{ i }}" value="{{ amount }}" inputmode="decimal" aria-label="Amount of new cost head {{ i }}" class="form-control form-control-sm text-end" data-amount></td>
         <td class="num" data-per="actual"></td><td class="num" data-per="target"></td></tr>{% endfor %}
-      <tr class="no-print"><td colspan="4"><button type="button" class="btn btn-sm btn-outline-primary" id="add-head"><i class="bi bi-plus-lg"></i> Add cost head</button></td></tr>
-      <tr class="total"><td>Total</td><td class="num" data-total></td><td class="num" data-total-per="actual"></td><td class="num" data-total-per="target"></td></tr>
-      <tr class="total"><td>C.C <span class="small fw-normal text-muted">(Total Rs/kg ÷ average count)</span></td><td></td><td class="num" data-cc="actual"></td><td class="num" data-cc="target"></td></tr>
+      <tr class="no-print"><td colspan="5"><button type="button" class="btn btn-sm btn-outline-primary" id="add-head"><i class="bi bi-plus-lg"></i> Add cost head</button></td></tr>
+      <tr class="total"><td>Total</td><td></td><td class="num" data-total></td><td class="num" data-total-per="actual"></td><td class="num" data-total-per="target"></td></tr>
+      <tr class="total"><td>C.C <span class="small fw-normal text-muted">(Total Rs/kg ÷ average count)</span></td><td></td><td></td><td class="num" data-cc="actual"></td><td class="num" data-cc="target"></td></tr>
       </tbody></table></div>
     <div class="card-footer small text-muted">New cost head: type its name and amount in the empty row ("+ Add cost head" for one more row), then Save. Once saved it is listed on every unit and date.
-      Leave an amount empty to leave that cost head out of this day.</div>
+      Type the Amount (what it is multiplied by is written under each cost head; Total spindles for a new one), or only the Total Amt. Leave both empty to leave that cost head out of this day.</div>
   </div>
   <button class="btn btn-primary">Save</button>
 </form>
@@ -38,11 +41,16 @@
 (function () {
   // A.P / T.P Rs a kg of each row, the total and C.C, worked out while typing (the list page shows the same once saved)
   var form = document.getElementById("cost-form"), actual = parseFloat(form.dataset.actual) || 0,
-      count = parseFloat(form.dataset.count) || 0, target = document.getElementById("target");
+      count = parseFloat(form.dataset.count) || 0, target = document.getElementById("target"),
+      spindles = document.getElementById("spindles");
   function value(input) { var v = parseFloat((input.value || "").replace(/,/g, "")); return isNaN(v) ? null : v; }
   function money(v) { return v === null ? "" : v.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function per(amount, kgs) { return amount === null || !kgs ? null : amount / kgs; }
   function update() {
+    form.querySelectorAll("[data-rate]").forEach(function (input) {      // an Amount: the total is worked out
+      var rate = value(input), n = "base" in input.dataset ? parseFloat(input.dataset.base) : value(spindles);
+      if (rate !== null) input.closest("tr").querySelector("[data-amount]").value = n ? (Math.round(n * rate * 100 + 1e-6) / 100).toFixed(2) : "";
+    });
     var kgs = {actual: actual, target: value(target) || 0}, total = null;
     form.querySelector('[data-show="target"]').textContent = kgs.target.toLocaleString("en-IN");
     form.querySelectorAll("[data-amount]").forEach(function (input) {
@@ -57,7 +65,12 @@
       form.querySelector('[data-cc="' + k + '"]').textContent = money(p === null || !count ? null : p / count);
     });
   }
-  form.addEventListener("input", update);
+  form.addEventListener("input", function (e) {
+    var row = e.target.closest("tr");
+    if (e.target.matches("[data-amount]")) row.querySelector("[data-rate]").value = "";       // the total itself is typed
+    if (e.target.matches("[data-rate]") && !e.target.value.trim()) row.querySelector("[data-amount]").value = "";
+    update();
+  });
   document.getElementById("add-head").addEventListener("click", function () {
     // one more empty row for a new cost head: a copy of the last one, numbered on
     var rows = form.querySelectorAll("[data-new-row]"), last = rows[rows.length - 1], row = last.cloneNode(true),

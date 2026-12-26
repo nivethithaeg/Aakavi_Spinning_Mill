@@ -4,6 +4,7 @@
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   <div class="card mb-3"><div class="card-body"><div class="row g-2">
+{% include "core/_field.html" with field=form.date %}
 {% include "core/_field.html" with field=form.name %}
 {% if form.unit %}{% include "core/_field.html" with field=form.unit %}{% endif %}
 {% include "core/_field.html" with field=form.salary %}

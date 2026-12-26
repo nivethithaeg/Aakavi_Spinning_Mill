@@ -14,7 +14,7 @@ from core.models import Unit
 
 
 class CostHead(models.Model):
-    """A row of the conversion cost sheet: Labour salary, Staff salary, Power, ... Users add them on the sheet."""
+    """A row of the conversion cost sheet: Office staff, Mill staff, Labour salary, Power, ... Users add them on the sheet."""
 
     name = models.CharField("Cost head", max_length=80, unique=True)
 

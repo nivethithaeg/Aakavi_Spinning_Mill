@@ -11,23 +11,40 @@
     {{ field.errors }}
   </div></div>
 <div class="text-end mb-2">{% include "core/_export.html" %}</div>
-{% for t in tables %}<div class="card mb-3"{% if t.has_unit %} id="mill-staff" style="scroll-margin-top:80px"{% endif %}>
+<form class="card card-body py-2 mb-3 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From date</label><input id="f_from" type="date" name="date_from" value="{{ first|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To date</label><input id="f_to" type="date" name="date_to" value="{{ last|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_unit">Unit</label><select id="f_unit" name="unit" class="form-select form-select-sm"><option value="">All</option>{% for code, no in units %}<option value="{{ code }}"{% if code == unit %} selected{% endif %}>{{ no }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+</div></form>
+{% for t in tables %}<div class="card mb-3">
   <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2"><b>{{ t.title }}</b>
     <div class="d-flex align-items-center gap-2 no-print">
-    {% if t.has_unit %}<form method="get" action="#mill-staff" class="d-flex align-items-center gap-2"><label class="small mb-0" for="f_unit">Unit</label>
-      <select id="f_unit" name="unit" class="form-select form-select-sm" style="width:90px" onchange="this.form.submit()"><option value="">All</option>{% for code, no in units %}<option value="{{ code }}"{% if code == unit %} selected{% endif %}>{{ no }}</option>{% endfor %}</select></form>{% endif %}
     {% if can_edit %}<a href="{{ t.new_url }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New entry</a>{% endif %}</div></div>
   <div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0" aria-label="{{ t.title }}">
-  <thead><tr><th class="num">S.No</th><th>Name</th>{% if t.has_unit %}<th>Unit</th>{% endif %}<th class="num">Salary</th>{% if t.per_spindle %}<th class="num">Salary per spindle</th>{% endif %}{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
-  {% for o, per, edit_url, delete_url in t.rows %}<tr><td class="num">{{ forloop.counter }}</td><td>{{ o.name }}</td>{% if t.has_unit %}<td>{{ o.unit_no|default:"-" }}</td>{% endif %}<td class="num">{{ o.salary|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if per is None %}-{% else %}{{ per|num:3 }}{% endif %}</td>{% endif %}
+  <thead><tr><th class="num">S.No</th><th>Date</th><th>Name</th><th>Unit</th><th class="num">Salary</th>{% if t.per_spindle %}<th class="num">Salary per spindle</th>{% endif %}{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for o, per, edit_url, delete_url in t.rows %}<tr><td class="num">{{ forloop.counter }}</td><td class="text-nowrap">{% if o.date %}{{ o.date|num }}{% else %}-{% endif %}</td><td>{{ o.name }}</td><td>{{ o.unit_no|default:"-" }}</td><td class="num">{{ o.salary|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if per is None %}-{% else %}{{ per|num:3 }}{% endif %}</td>{% endif %}
     {% if can_edit %}<td class="text-nowrap no-print"><a href="{{ edit_url }}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{{ delete_url }}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No {{ t.title|lower }}{% if t.has_unit and unit %} in this unit{% else %} yet{% endif %}.</td></tr>{% endfor %}
-  {% if t.rows %}<tr class="total"><td></td><td>Total</td>{% if t.has_unit %}<td></td>{% endif %}<td class="num">{{ t.total|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if t.total_per is None %}-{% else %}{{ t.total_per|num:3 }}{% endif %}</td>{% endif %}{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No {{ t.title|lower }}{% if unit %} in this unit{% endif %}{% if first or last %} on these dates{% elif not unit %} yet{% endif %}.</td></tr>{% endfor %}
+  {% if t.rows %}<tr class="total"><td></td><td></td><td>Total</td><td></td><td class="num">{{ t.total|num:2 }}</td>{% if t.per_spindle %}<td class="num">{% if t.total_per is None %}-{% else %}{{ t.total_per|num:3 }}{% endif %}</td>{% endif %}{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
   </tbody></table></div>
   {% if t.per_spindle and t.rows and not saved %}<div class="card-footer small text-muted">Enter the Total spindles to see the salary per spindle.</div>{% endif %}
 </div>
 {% endfor %}
+<div class="card mb-3" id="labour-salary" style="scroll-margin-top:80px">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2"><b>Labour salary</b>
+    <div class="d-flex align-items-center flex-wrap gap-2 no-print">
+    {% if can_edit %}<a href="{% url 'labour_salary_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New entry</a>{% endif %}</div></div>
+  <div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0" aria-label="Labour salary">
+  <thead><tr><th>Date</th>{% for head in labour.heads %}<th class="num">{{ head }}</th>{% endfor %}{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
+  {% for o in labour.rows %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td class="num">{{ o.unit_1|num:2 }}</td><td class="num">{{ o.unit_2|num:2 }}</td><td class="num">{{ o.unit_3|num:2 }}</td>
+    {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'labour_salary_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
+      {% if can_delete %}<form method="post" action="{% url 'labour_salary_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No labour salary {% if first or last %}on these dates{% else %}yet{% endif %}.</td></tr>{% endfor %}
+  {% if labour.rows %}<tr class="total"><td>Total ({{ labour.rows|length }} day{{ labour.rows|length|pluralize }})</td>{% for v in labour.totals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}
+  </tbody></table></div>
+</div>
 {% endblock %}
 {% block scripts %}<script>
 (function () {
