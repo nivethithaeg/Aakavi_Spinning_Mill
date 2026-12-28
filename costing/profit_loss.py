@@ -521,7 +521,7 @@ class Month:
             if e.kgs is not None or (e.rate is None and e.amount is None):
                 return e.kgs or ZERO
             return sum((c.wastage_kgs for c in mine if month_of(c.date) == e.month and e.head == f"{WASTE_SALE} – {conversion_count(count_no(c.count))}"), ZERO)
-        out[WASTE_STOCK] = kgs(WASTE_STOCK, [(d, k) for d, n, k in self.lost if n == key] + [(month_end(e.month), -waste_sold(e)) for e in waste])
+        out[WASTE_STOCK] = kgs(WASTE_STOCK, [(d, k) for d, n, k in self.lost if n == key] + [(min(month_end(e.month), self.last), -waste_sold(e)) for e in waste])
         cost = {n: self._cost_rate(key, n, till) for n in numbers}
         yarn = _average((self.given[n, key], r) for n, r in cost.items() if r is not None)
         waste_rate = next((e.rate for e in reversed(waste) if e.rate is not None and e.month <= till), ZERO)

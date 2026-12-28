@@ -1754,6 +1754,10 @@ class ProfitLossTests(TestCase):
         self.assertEqual({x["head"]: x["closing"]["kgs"] for x in sun["stock"]}["Fibre at the conversion unit"], 0)
         # sold once: the waste is not in the closing stock as well
         self.assertEqual(({x["head"]: x["closing"]["kgs"] for x in sun["stock"]}["Waste stock"], sun["profit"]), (0, D("-22982.10")))
+        # the same in a month that is not over yet
+        from costing.profit_loss import figures
+        running = next(c for c in figures(date(2026, 11, 1), self.day, ["U1"])["conversions"] if c["name"] == "Sun")
+        self.assertEqual((self.day < date(2026, 11, 30), running["profit"]), (True, sun["profit"]))
         # a typed quantity is where the next month starts from
         self.enter(("conv_close", "Sun", "Process stock", "100", "150", ""), ("conv_close", "Sun", "Double yarn (P)", "10", "", ""))
         december = next(c for c in self.client.get(self.URL + "?month=2026-12").context["f"]["conversions"] if c["name"] == "Sun")
