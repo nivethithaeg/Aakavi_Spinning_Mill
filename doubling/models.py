@@ -26,6 +26,8 @@ class JobWorkRecord(models.Model):
     received_kgs = models.DecimalField("Received Kgs", max_digits=14, decimal_places=3, default=0, blank=True,
                                        validators=[MinValueValidator(Decimal("0"))],
                                        help_text="Leave 0 until it comes back, then edit the entry")
+    # what the Wastage page says came back as wastage, see doubling.pending
+    wastage_kgs = models.DecimalField("Wastage Kgs", max_digits=14, decimal_places=3, default=0, editable=False)
     pending_kgs = models.DecimalField("Pending Kgs", max_digits=14, decimal_places=3, editable=False)
     job_charge = models.DecimalField("Job Charge / kg", max_digits=12, decimal_places=2, validators=POSITIVE)
     payment = models.DecimalField(max_digits=16, decimal_places=2, editable=False)
@@ -47,7 +49,7 @@ class JobWorkRecord(models.Model):
     def save(self, *args, **kwargs):
         issued, received, charge = (Decimal(str(v or 0)) for v in (self.issued_kgs, self.received_kgs, self.job_charge))
         self.received_kgs = received
-        self.pending_kgs = issued - received
+        self.pending_kgs = issued - received - Decimal(str(self.wastage_kgs or 0))
         self.payment = (received * charge).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)
 

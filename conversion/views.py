@@ -26,7 +26,7 @@ CONVERSION = JobWorkPage(
     [("Name", "name"), ("Date", "date"), ("DC No.", "dc_no"), ("Unit", "unit_id"),
      ("Issued Kgs", "issued_kgs"), ("Issued Bales", "bales"),
      ("Received Count", "count"), ("Received Bags", "received_bags"), ("Received Kgs", "received_kgs"),
-     ("Pending Kgs", "pending_kgs"), ("Due Days", "due_days"), ("Job Charge", "job_charge"), ("Payment", "payment"),
+     ("Wastage Kgs", "wastage_kgs"), ("Pending Kgs", "pending_kgs"), ("Due Days", "due_days"), ("Job Charge", "job_charge"), ("Payment", "payment"),
      ("Remarks", "remarks")],
     groups=[("Issued", {"issued_kgs": "Kgs", "bales": "Bales"}),
             ("Received", {"count": "Count", "received_bags": "Bags", "received_kgs": "Kgs"})],
