@@ -51,6 +51,7 @@ MODULES = {
     "reports": "Reports",
     "finance_reports": "Financial Reports",
     "costing": "Costing",
+    "profit_loss": "Profit & Loss",
     "audit": "Audit Log",
     "admin": "Users & Configuration",
 }
@@ -58,7 +59,7 @@ MODULES = {
 LEVELS = {"view": 1, "edit": 2, "approve": 3}
 
 _ALL_APPROVE = {m: "approve" for m in MODULES}
-_ALL_VIEW = {m: "view" for m in MODULES}
+_ALL_VIEW = {m: "view" for m in MODULES if m != "profit_loss"}      # Profit & Loss: the administrator only
 
 ROLE_MATRIX = {
     OWNER: dict(_ALL_VIEW),  # read-only: sees every module, changes nothing

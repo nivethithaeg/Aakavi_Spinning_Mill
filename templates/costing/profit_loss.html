@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% load static erp l10n %}
+{% block content %}
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="{% static 'css/profit-loss.css' %}?v={{ asset_version }}" rel="stylesheet">
+<div class="pl">
+<div class="page-head dash-head">
+  <div><h1>{{ title }}</h1><div class="page-sub">{{ month|date:"F Y" }}{% if running %}, till {{ f.last|date:"d-m-Y" }}{% endif %} · whole mill, unit-wise and count-wise</div></div>
+  <div class="dash-controls no-print">
+    {% if can_edit and can_lock %}<form method="post" action="{% url 'profit_loss_lock' %}" data-confirm="{% if lock %}Open this month again?{% else %}Lock this month? Its figures will not change any more.{% endif %}">{% csrf_token %}<input type="hidden" name="month" value="{{ month|date:'Y-m' }}"><input type="hidden" name="action" value="{% if lock %}unlock{% else %}lock{% endif %}"><button class="btn btn-sm btn-outline-secondary"><i class="bi bi-{% if lock %}unlock{% else %}lock{% endif %}"></i> {% if lock %}Unlock{% else %}Lock month{% endif %}</button></form>{% endif %}
+    {% if can_edit %}<a class="btn btn-sm btn-primary" href="{% url 'profit_loss_entry' %}?month={{ month|date:'Y-m' }}"><i class="bi bi-pencil"></i> Enter figures</a>{% endif %}
+    {% include "core/_export.html" %}
+  </div>
+</div>
+<form class="card card-body py-2 mb-3 filters no-print" method="get"><div class="row g-2 align-items-end">
+  <div class="col-auto"><label class="form-label small mb-0" for="f_month">Month</label><input id="f_month" type="month" name="month" value="{{ month|date:'Y-m' }}" max="{{ this_month|date:'Y-m' }}" class="form-control form-control-sm"></div>
+  {% if billed and not lock %}<div class="col-auto"><label class="form-label small mb-0" for="f_power">Electricity</label><select id="f_power" name="power" class="form-select form-select-sm"><option value="">EB bill where entered</option><option value="provisional"{% if provisional %} selected{% endif %}>Provisional rate</option></select></div>{% endif %}
+  <div class="col-auto"><button class="btn btn-sm btn-secondary">Show</button>
+    <a class="btn btn-sm btn-link" href="?month={{ before|date:'Y-m' }}">‹ {{ before|date:"M Y" }}</a>{% if after %}<a class="btn btn-sm btn-link" href="?month={{ after|date:'Y-m' }}">{{ after|date:"M Y" }} ›</a>{% endif %}</div>
+</div></form>
+<nav class="pl-jump no-print" aria-label="On this page"><a href="#overall">1 · Overall</a><a href="#unitwise">2 · Unit-wise</a><a href="#countwise">3 · Count-wise</a></nav>
+
+{% if lock %}<div class="pl-warn"><strong>Locked on {{ lock.locked_at|date:"d-m-Y" }}.</strong> These figures do not change any more. An EB bill entered now goes into the running month as a difference.</div>{% endif %}
+{% if w.missing %}<div class="pl-warn"><strong>Not entered yet, so the result is not complete:</strong> {{ w.missing|join:", " }}.{% if not w.with_stock %} Stock is counted only when both opening and closing stock are known.{% endif %}</div>{% endif %}
+
+<section class="pl-kpis" aria-label="Summary">
+  <div class="pl-box"><div class="label">Total production</div><div class="big">{{ w.kgs|inr }} kg</div><p class="note">{% for no, kgs in w.made %}Unit {{ no }}: {{ kgs|inr }}{% if not forloop.last %} · {% endif %}{% endfor %}</p></div>
+  <div class="pl-box"><div class="label">Total expenses</div><div class="big">{{ w.spent|rs }}</div><p class="note">{% if w.with_stock %}Including opening stock {{ w.opening|rs }}{% else %}Without opening stock{% endif %}</p></div>
+  <div class="pl-box"><div class="label">Total income</div><div class="big">{{ w.earned|rs }}</div><p class="note">{% if w.with_stock %}Including closing stock {{ w.closing|rs }}{% else %}Without closing stock{% endif %}</p></div>
+  <div class="pl-box {% if w.profit < 0 %}loss{% else %}gain{% endif %}"><div class="label">{% if w.profit < 0 %}Loss{% else %}Profit{% endif %}{% if not w.with_stock %} before stock{% endif %}</div><div class="big {% if w.profit < 0 %}bad{% else %}good{% endif %}">{{ w.profit|rs }}</div><p class="note">{% if w.per_kg is not None %}{{ w.per_kg|rs:2 }} a kg of production{% endif %}</p></div>
+</section>
+
+<div class="pl-head" id="overall"><div class="eyebrow">1 · Overall</div><h2>Overall monthly P&amp;L</h2><p class="note">The whole mill for the month, without GST. Status: <span class="pl-badge{% if w.final and not provisional %} good{% endif %}">{% if w.final and not provisional %}Final: EB bills entered{% else %}Provisional: electricity at the estimated rate{% endif %}</span></p></div>
+<div class="pl-two">
+  {% for name, sections, total, stock in sides %}<section class="pl-box pl-side" aria-label="{{ name }}"><header><h3>{{ name }}</h3><strong class="amt">{{ total|rs }}</strong></header>
+    {% for s in sections %}{% if s.known %}<h4>{{ s.title }}{% if s.key == stock and not w.with_stock %} <span class="pl-badge">not counted yet</span>{% endif %}</h4>{% if s.base_note %}<p class="note">₹/kg on {{ s.base_note }}</p>{% endif %}
+      {% include "costing/_pl_lines.html" with lines=s.lines %}
+      <div class="pl-row sub"><span>{{ s.title }} total{% if s.kgs and s.key == stock %}<small>{{ s.kgs|inr }} kg</small>{% endif %}</span><span class="amt">{{ s.total|rs }}</span></div>
+    {% else %}<h4>{{ s.title }}</h4><p class="note">Nothing entered.</p>{% endif %}{% endfor %}
+  </section>{% endfor %}
+</div>
+<div class="pl-box pl-result {% if w.profit < 0 %}loss{% else %}gain{% endif %}"><strong>Income − Expenses = {% if w.profit < 0 %}Loss{% else %}Profit{% endif %}{% if not w.with_stock %} before stock{% endif %}</strong><span class="big {% if w.profit < 0 %}bad{% else %}good{% endif %}">{{ w.profit|rs }}</span><p class="note">{{ w.earned|rs }} − {{ w.spent|rs }}</p></div>
+<div class="pl-three">
+  <div class="pl-box"><h3>Stock</h3><p class="note">{% if w.with_stock %}Closing stock is <strong>₹{% if w.stock_change < 0 %}{{ w.stock_fall|inr }}</strong> lower than opening stock: that reduces the profit.{% else %}{{ w.stock_change|inr }}</strong> higher than opening stock: that adds to the profit.{% endif %}{% else %}Enter the opening and closing stock to include them.{% endif %}</p></div>
+  <div class="pl-box"><h3>Sales</h3><p class="note">Total sales <strong>{{ w.sales|rs }}</strong>{% if w.sales_line.kgs %}: yarn {{ w.sales_line.kgs|inr }} kg at {{ w.sales_line.rate|rs:2 }}/kg{% endif %}{% if w.waste %}, waste {{ w.waste|rs }}{% endif %}.</p></div>
+  <div class="pl-box"><h3>Electricity: provisional and final</h3><p class="note">During the month electricity is EB units × the estimated rate. When the EB bill comes, enter it and the month becomes final.{% if w.power.variance is not None %} The bills are <strong>{{ w.power.variance|rs }}</strong> different from the estimate.{% endif %}</p></div>
+  <div class="pl-box"><h3>Daily expenses</h3><p class="note">{% if w.left_out %}<strong>{{ w.left_out|rs }}</strong> of the Daily expenses (material, salary, electricity, doubling, conversion) is not added again: another line already has that cost.{% else %}An expense whose description names a head, such as Canteen, goes to that head. Others are shown under General expenses.{% endif %}</p></div>
+</div>
+
+<div class="pl-head" id="unitwise"><div class="eyebrow">2 · Unit-wise</div><h2>Profit by unit</h2><p class="note">Choose a unit: what it produced, what a kg cost and what a kg earned.</p></div>
+<div class="pl-warn"><strong>Why only conversion units have stock here</strong><br>In own units the same count can run in two units at the same time, and a sale does not say whose kg was sold. So they have no opening or closing stock: their profit is kg produced × selling price less their own costs. Every (P) count is yarn from a conversion unit, so its fibre, single yarn, doubling and double yarn stock can be followed. That stock is already part of the overall stock above and is never added twice.</div>
+{% if f.unmatched %}<div class="pl-warn">Sales of {{ f.unmatched|join:", " }} are marked (P), but no conversion unit has given yarn of that count, so they are in no conversion unit below.</div>{% endif %}
+<div class="pl-tabs no-print" role="group" aria-label="Choose a unit">{% for c in cards %}<button type="button" data-tab="{{ c.id }}" aria-pressed="{% if c.id == chosen %}true{% else %}false{% endif %}"><b>{{ c.name }}</b><small>{% if c.own %}Own unit{% else %}Conversion unit{% endif %} · {{ c.kgs|inr }} kg</small><strong class="{% if c.profit is None %}text-muted{% elif c.profit < 0 %}bad{% else %}good{% endif %}">{% if not c.kgs and not c.value %}No entries{% elif c.profit is None %}Not complete{% else %}{% if c.profit < 0 %}Loss{% else %}Profit{% endif %} {{ c.per_kg|rs:2 }}/kg{% endif %}</strong></button>{% endfor %}</div>
+{% for c in cards %}{% if not c.own %}{% include "costing/_pl_conversion.html" %}{% else %}<section class="pl-box" data-panel="{{ c.id }}"{% if c.id != chosen %} style="display:none"{% endif %} aria-label="{{ c.name }}">
+  <div class="pl-top"><div><h3>{{ c.name }}</h3><p class="note">{% if c.own %}No opening or closing stock in this view{% else %}Conversion unit · {{ c.issued|inr }} kg fibre issued, {{ c.kgs|inr }} kg yarn received{% if c.lost %}, {{ c.lost|inr }} kg wastage{% endif %}{% endif %}</p></div>
+    <span class="pl-badge {% if c.profit is not None %}{% if c.profit < 0 %}bad{% else %}good{% endif %}{% endif %}">{% if c.profit is None %}Not complete{% else %}{% if c.profit < 0 %}Loss{% else %}Profit{% endif %}{% if not c.own and not c.with_stock %} before stock{% endif %} {{ c.profit|rs }}{% if c.margin is not None %} · {{ c.margin|inr:1 }}%{% endif %}{% endif %}</span></div>
+  {% if c.missing %}<div class="pl-warn mt-2 mb-0">Not known: {{ c.missing|join:"; " }}. Without it there is no profit figure.</div>{% endif %}
+  {% if c.gaps %}<div class="pl-warn mt-2 mb-0">Cost may be higher than shown: {% for label, n in c.gaps %}{{ label }} not entered on {{ n }} production day{{ n|pluralize }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+  <div class="pl-stats"><div><span>{% if c.own %}Production{% else %}Yarn received{% endif %}</span><strong class="amt">{{ c.kgs|inr }} kg</strong></div><div><span>{% if c.own %}Value of production{% else %}Sales + waste sale{% endif %}</span><strong class="amt">{{ c.value|rs }}</strong></div><div><span>Cost</span><strong class="amt">{{ c.cost_per_kg|rs:2 }}/kg</strong></div><div><span>Profit / loss per kg</span><strong class="amt">{{ c.per_kg|rs:2 }}</strong></div></div>
+  <div class="pl-colhead"><span>Costs</span><span>Amount · ₹/kg</span></div>
+  {% for x in c.lines %}<div class="pl-row"><span>{{ x.head }}{% if x.note %}<small>{{ x.note }}</small>{% endif %}</span><span class="amt">{% if x.amount is None %}–{% else %}{{ x.amount|rs }}{% if x.per_kg is not None %}<small>{{ x.per_kg|rs:2 }}/kg</small>{% endif %}{% endif %}</span></div>{% endfor %}
+  <div class="pl-row sub"><span>Total cost{% if c.missing %}<small>Without what is not known</small>{% endif %}</span><span class="amt">{{ c.cost|rs }}</span></div>
+  <div class="pl-row sub"><span>Profit / loss{% if c.own %} (value of production − total cost){% elif not c.with_stock %} before stock{% endif %}</span><span class="amt {% if c.profit is not None %}{% if c.profit < 0 %}bad{% else %}good{% endif %}{% endif %}">{% if c.profit is None %}–{% else %}{{ c.profit|rs }}{% endif %}</span></div>
+</section>{% endif %}{% endfor %}
+
+<div class="pl-head" id="countwise"><div class="eyebrow">3 · Count-wise</div><h2>Profit by count</h2><p class="note">For the unit chosen above. Staff, workers, electricity, canteen and overhead are shared by kg × count (or kg × the standard units/kg of the count), not flat per kg: a finer count takes more spindle hours and power for a kg.</p></div>
+{% for u in cards %}<div data-panel="{{ u.id }}"{% if u.id != chosen %} style="display:none"{% endif %}>{% if not u.own %}<div class="pl-box"><p class="note">Counts of {{ u.name }} are in its card above. Choose an own unit to see its count-wise profit.</p></div>{% else %}
+<div class="pl-two">
+  <section class="pl-box" aria-label="Profit by count, {{ u.name }}"><h3>{{ u.name }}</h3><p class="note">Full cost = fibre with wastage + shared costs + doubling + packing.</p>
+    {% for c in u.counts %}<div class="pl-count" data-count="{{ forloop.counter0 }}"><div class="pl-top"><div><h3>{{ c.name }}</h3><p class="note">{{ c.kgs|inr }} kg produced{% if c.target %} · target {{ c.target|inr }} kg{% endif %}{% if c.sold_on %} · price of the sale on {{ c.sold_on|date:"d-m-Y" }}{% endif %}</p></div>{% if c.margin is not None %}<span class="pl-badge {% if c.margin < 0 %}bad{% else %}good{% endif %}" data-k="margin">{{ c.margin|inr:1 }}% margin</span>{% else %}<span class="pl-badge">Not complete</span>{% endif %}</div>
+      <div class="pl-stats"><div><span>Selling price</span><strong class="amt">{{ c.price|rs:2 }}/kg</strong></div><div><span>Full cost</span><strong class="amt" data-k="cost">{{ c.per.cost|rs:2 }}/kg</strong></div><div><span>Profit</span><strong class="amt" data-k="per">{{ c.per.profit|rs:2 }}/kg</strong></div><div><span>Conversion</span><strong class="amt" data-k="shared">{{ c.per.shared|rs:2 }}/kg</strong></div><div><span>Electricity</span><strong class="amt">{{ c.per.units|inr:2 }} u/kg</strong></div><div><span>Total profit</span><strong class="amt" data-k="profit">{{ c.profit|rs }}</strong></div></div>
+      {% if c.target %}<div class="pl-bar" aria-hidden="true"><i style="width:{{ c.reached|floatformat:'1u' }}%"></i></div>{% endif %}
+      <p class="note mt-2">{% if c.target %}{{ c.reached|inr }}% of target · {% endif %}fibre {{ c.per.fibre|rs:2 }}/kg · doubling {{ c.per.doubling|rs:2 }}/kg · packing {{ c.per.packing|rs:2 }}/kg</p></div>
+    {% empty %}<p class="note mt-2">No production entries in this month.</p>{% endfor %}
+    {% if u.counts %}<div class="pl-formula">{% for c in u.counts %}{{ c.name }}: {{ c.kgs|inr }} kg{% if not u.flat %} × {{ c.factor|num }} = {{ c.weight|inr }}{% endif %} ({{ c.share|inr:1 }}%)<br>{% endfor %}{% if u.normed %}Shared by the standard units/kg of each count.{% elif u.flat %}Shared by kg: a count has no number.{% else %}Shared by the count number.{% endif %}</div>{% endif %}
+  </section>
+  <section class="pl-box" aria-label="Electricity, {{ u.name }}">{% with p=u.power %}<div class="pl-top"><h3>Electricity: provisional and final</h3><span class="pl-badge{% if p.billed %} good{% endif %}">{% if p.billed %}Final{% else %}Provisional{% endif %}</span></div>
+    <p class="note">Provisional uses the estimated rate, so the profit is seen from the 1st. The EB bill makes it final.</p>
+    <div class="pl-try no-print" data-bill="{{ u.id }}"><div class="pl-seg" role="group" aria-label="Electricity"><button type="button" data-mode="provisional" aria-pressed="{% if p.billed and not provisional %}false{% else %}true{% endif %}">Provisional</button><button type="button" data-mode="final" aria-pressed="{% if p.billed and not provisional %}true{% else %}false{% endif %}">Final (with the bill)</button></div>
+      <div class="pl-inputs"><label>Bill amount ₹<input class="form-control" data-i="amount" type="number" min="0" step="any" value="{{ p.final|default_if_none:''|unlocalize }}"></label><label>Bill units<input class="form-control" data-i="units" type="number" min="0" step="any" value="{{ p.bill_units|default_if_none:p.units|default_if_none:''|unlocalize }}"></label></div>
+      <p class="note">Try a bill here and the profit of each count is worked out again. Nothing is saved{% if can_edit %}: <a href="{% url 'profit_loss_entry' %}?month={{ month|date:'Y-m' }}">enter the bill</a> to keep it{% endif %}.</p></div>
+    <div class="pl-row"><span>Units consumed</span><span class="amt">{{ p.units|inr }}</span></div>
+    <div class="pl-row"><span>Estimated rate</span><span class="amt">{{ p.rate|rs:2 }}/unit</span></div>
+    <div class="pl-row"><span>Provisional electricity cost</span><span class="amt">{{ p.provisional|rs }}</span></div>
+    <div class="pl-row"><span>Actual rate from the bill</span><span class="amt" data-b="rate">{{ p.bill_rate|rs:2 }}/unit</span></div>
+    <div class="pl-row"><span>Final electricity cost</span><span class="amt" data-b="final">{{ p.final|rs }}</span></div>
+    <div class="pl-row"><span>Difference (final − provisional)</span><span class="amt" data-b="variance">{{ p.variance|rs }}</span></div>
+    <div class="pl-row sub"><span>{{ u.name }} profit</span><span class="amt" data-b="profit">{{ u.profit|rs }}</span></div>{% endwith %}
+  </section>
+</div>{% endif %}</div>{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}{{ tries|json_script:"plTries" }}<script src="{% static 'js/profit-loss.js' %}?v={{ asset_version }}"></script>{% endblock %}

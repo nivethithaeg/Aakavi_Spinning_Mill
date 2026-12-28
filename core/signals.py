@@ -12,7 +12,7 @@ AUDITED_APPS = {
     "transfers", "hr", "trade", "quality", "maintenance", "auth",
 }
 SKIP_MODELS = {"AuditLog", "StockMove", "LedgerEntry", "DocSequence", "Session"}
-SKIP_FIELDS = {"modified_at", "last_login", "password"}
+SKIP_FIELDS = {"modified_at", "last_login", "password", "locked_figures"}
 
 
 def _val(v):

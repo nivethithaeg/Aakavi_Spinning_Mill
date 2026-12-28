@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.test import Client, TestCase
+from django.utils import timezone
 
 from core import roles
 from core.models import UserProfile
@@ -171,10 +172,11 @@ class SalesRecordTests(TestCase):
             self.client.force_login(self.users[name])
             ctx = self.client.get("/sales-record/").context
             links = [t[1] for t in ctx["top_menu"]] + [i[1] for _, items in ctx["menu"] for i in items if i[1]]
+            self.assertEqual("/costing/profit-loss/" in links, name == "admin")        # the administrator only
             self.assertEqual(len(links), len(set(links)))
             for url in links:
                 self.assertEqual(self.client.get(url).status_code, 200, url)
-            menus.append(links)
+            menus.append([url for url in links if url != "/costing/profit-loss/"])
         self.assertEqual(menus[0], menus[1])
         self.assertEqual([i[0] for i in dict(ctx["menu"])["Sales"]], ["Sales Record", "Pending orders"])
         self.assertEqual([(i[0], i[2]) for i in dict(ctx["menu"])["Accounts"]],
@@ -532,7 +534,7 @@ class DoublingTests(TestCase):
             user = self.users[who]
             self.client.force_login(user)
             for url in pages:
-                if url.startswith("/admin/") and not user.is_staff:
+                if (url.startswith("/admin/") and not user.is_staff) or (url == "/costing/profit-loss/" and who == "owner"):
                     continue
                 page = self.client.get(url)
                 for fmt, kind in (("xlsx", "spreadsheetml"), ("pdf", "pdf"), ("csv", "csv")):
@@ -1604,6 +1606,198 @@ class WastageReducesPendingTests(TestCase):
                 a.save()
                 a.refresh_from_db()
                 self.assertEqual((a.wastage_kgs, a.pending_kgs), (0, 25))
+
+
+class ProfitLossTests(TestCase):
+    client_class = ReasonClient
+    URL = "/costing/profit-loss/"
+
+    def setUp(self):
+        from core.models import Config, Unit
+        from costing.models import CostAmount, CostHead, CostSheet
+        from doubling.models import DoublingRecord
+        from electricity.models import ElectricityEntry
+        from purchase.models import Item, PurchaseCategory, PurchaseOrder, Supplier
+        from spinning.models import ProductionEntry, YarnCount
+        self.units = [Unit.objects.create(code=f"U{i}", name=f"Unit {i}") for i in (1, 2, 3)]
+        self.admin = User.objects.create_user("admin", "", "x")
+        UserProfile.objects.create(user=self.admin, role=roles.ADMIN)
+        self.client.force_login(self.admin)
+        self.day, u3 = date(2026, 11, 10), self.units[2]
+        Config.objects.create(key="power_rate", value="6")
+        Supplier.objects.create(name="S"), Item.objects.create(name="PSF")
+        PurchaseCategory.objects.get_or_create(name="Material payable")
+        PurchaseOrder.objects.create(unit=u3, date=self.day, supplier_id="S", item_id="PSF", quantity=D("60000"), rate=D("140"), gst_percent=D("5"),
+                                     category_id="Material payable", invoice_number="1")
+        for name, used, kgs in (("2/57", "15600", "15000"), ("2/20", "31200", "30000")):
+            YarnCount.objects.get_or_create(name=name)
+            ProductionEntry.objects.create(date=self.day, unit=u3, count_id=name, processing_kgs=D(used), spinning_kgs=D(kgs), autoconer_kgs=D(kgs), bags=1)
+        ElectricityEntry.objects.create(date=self.day, unit_1=0, unit_2=0, unit_3=D("120000"))
+        sheet = CostSheet.objects.create(date=self.day, unit=u3)
+        for head, amount in (("Labour salary", "1000000"), ("Food", "100000"), ("Overhead", "100000")):
+            CostHead.objects.get_or_create(name=head)
+            CostAmount.objects.create(sheet=sheet, head_id=head, amount=D(amount))
+        for count, charge in (("2/57", "29.64"), ("2/20", "10.40")):
+            DoublingRecord.objects.create(name="D", dc_no=count, date=self.day, unit=u3, issued_kgs=D("100"), received_kgs=D("100"), count=count, job_charge=D(charge))
+        self.sell("2/57", "100", "269"), self.sell("2/20", "100", "208")
+
+    def sell(self, count, kgs, rate, category="PSF"):
+        SalesCategory.objects.get_or_create(name=category)
+        SalesRecord.objects.create(date=self.day, name="R", invoice=f"{count}{category}", phone_number="9876543210", unit=self.units[2], count=count, kgs=D(kgs),
+                                   rate=D(rate), cgst_percent=D("2.5"), sgst_percent=D("2.5"), payment_terms_status="Unpaid", category_id=category)
+
+    def figures(self, query=""):
+        page = self.client.get(f"{self.URL}?month=2026-11{query}")
+        self.assertEqual(page.status_code, 200)
+        return page.context["f"]
+
+    def enter(self, *rows):
+        """(section, party, head, kgs, rate, amount) typed on the entry page"""
+        data = {"month": "2026-11", "row": [str(i) for i in range(len(rows))]}
+        for i, row in enumerate(rows):
+            data.update({f"{k}_{i}": v for k, v in zip(("section", "party", "head", "kgs", "rate", "amount"), row)})
+        return self.client.post(self.URL + "entry/", data)
+
+    def test_administrator_only(self):
+        for role, status in ((roles.OWNER, 403), (roles.ACCOUNTS, 403), (roles.ADMIN, 200)):
+            user = User.objects.create_user(f"x{role}", "", "x")
+            UserProfile.objects.create(user=user, role=role)
+            self.client.force_login(user)
+            for url in (self.URL, self.URL + "entry/", self.URL + "?export=xlsx"):
+                self.assertEqual(self.client.get(url).status_code, status, (role, url))
+            self.assertEqual("Profit &amp; Loss" in self.client.get("/").content.decode(), status == 200)
+
+    def test_count_wise_shares_by_kgs_and_count(self):
+        u = self.figures()["units"][2]
+        fine, coarse = sorted(u["counts"], key=lambda c: -c["number"])
+        self.assertEqual((fine["name"], fine["weight"], coarse["weight"]), ("2/57", 855000, 600000))
+        # 10,00,000 + 1,00,000 + 1,00,000 + 1,20,000 units x 6 = 19,20,000 over 14,55,000
+        self.assertEqual([round(c["per"]["shared"], 2) for c in (fine, coarse)], [D("75.22"), D("26.39")])
+        self.assertEqual([round(c["per"]["units"], 2) for c in (fine, coarse)], [D("4.70"), D("1.65")])
+        self.assertEqual([c["per"]["fibre"] for c in (fine, coarse)], [D("145.6"), D("145.6")])
+        self.assertEqual([round(c["per"]["profit"], 2) for c in (fine, coarse)], [D("15.54"), D("22.61")])
+        self.assertEqual(round(u["profit"], 2), round(fine["profit"] + coarse["profit"], 2))
+        # 1,02,75,000 - fibre 65,52,000 - shared 19,20,000 - doubling 7,56,600 - packing 45,000 x 3
+        self.assertEqual(round(u["profit"], 2), D("911400.00"))
+
+    def test_bill_makes_power_final(self):
+        self.assertEqual(self.figures()["whole"]["final"], False)
+        self.enter(("bill", "", "U3", "120000", "", "744000"))
+        f = self.figures()
+        p = f["units"][2]["power"]
+        self.assertEqual((p["provisional"], p["amount"], p["variance"], p["bill_rate"], f["whole"]["final"]), (720000, 744000, 24000, D("6.2"), True))
+        eb = next(s for s in f["whole"]["expenses"] if s["key"] == "eb")["lines"]
+        self.assertEqual(round(next(x["per_kg"] for x in eb if x["head"].endswith("Unit 3")), 2), D("16.53"))      # on 45,000 kg of its own
+        self.assertEqual(self.figures("&power=provisional")["units"][2]["power"]["amount"], 720000)
+
+    def test_whole_mill_with_stock_and_typed_figures(self):
+        w = self.figures()["whole"]
+        # sales 47,700; bales 84,00,000, power 7,20,000, workers 10,00,000, doubling 4,004; food and overhead are not in this view
+        self.assertEqual((w["with_stock"], w["earned"], w["spent"]), (False, 47700, 8400000 + 720000 + 1000000 + 4004))
+        self.assertIn("Closing stock", w["missing"])
+        self.enter(("closing", "", "PSF", "100", "150", ""), ("bank", "", "Bank interest", "", "", "500"), ("general", "", "My own line", "", "", "25"))
+        w = self.figures()["whole"]
+        self.assertEqual((w["with_stock"], w["closing"], w["spent"]), (False, 15000, 10124529))       # no opening stock: not counted
+        self.enter(("opening", "", "PSF", "200", "150", ""))
+        w = self.figures()["whole"]
+        self.assertEqual((w["with_stock"], w["profit"]), (True, 47700 + 15000 - 10124529 - 30000))
+        december = self.client.get(self.URL + "?month=2026-12").context["w"]
+        self.assertEqual(december["opening"], 15000)          # the closing stock of November
+        self.enter(("closing", "", "PSF", "", "", ""))      # emptied: removed
+        self.assertEqual(self.figures()["whole"]["with_stock"], False)
+
+    def test_daily_expenses_are_not_counted_twice(self):
+        from expenses.models import Expense, ExpenseCategory
+        for category, text, amount in (("Others", "Canteen milk", "10"), ("Others", "Tea", "20"), ("Spares", "Belt", "30"), ("Doubling", "Bill", "40"), ("Others", "EB bill", "50")):
+            Expense.objects.create(unit=self.units[1], date=self.day, category=ExpenseCategory.objects.get(name=category, active=True), description=text,
+                                   amount=D(amount), payee="P", status="POSTED", doc_no=text)
+        w = self.figures()["whole"]
+        lines = {(s["key"], x["head"]): x["amount"] for s in w["expenses"] for x in s["lines"]}
+        self.assertEqual((lines["unit2", "Canteen"], lines["general", "Daily expenses – Others"], lines["general", "Machinery spares"], w["left_out"]), (10, 20, 30, 90))
+
+    def test_wrong_entries_are_refused(self):
+        from costing.models import ProfitLossEntry
+        for row in (("bank", "", "Bank interest", "", "", "-1"), ("bank", "", "", "", "", "5"), ("closing", "", "PSF", "5", "", ""), ("bank", "", "Bank interest", "", "", "abc")):
+            page = self.enter(("bank", "", "Bank charges", "", "", "5"), row)
+            self.assertEqual((page.status_code, len(page.context["errors"])), (200, 1), row)
+        self.enter(("nonsense", "", "x", "", "", "5"), ("conv_open", "Nobody", "x", "", "", "5"))
+        self.assertEqual(ProfitLossEntry.objects.count(), 0)
+
+    def test_conversion_unit(self):
+        from conversion.models import ConversionRecord
+        for name, kgs in (("Sun", "970"), ("Moon", "0")):
+            ConversionRecord.objects.create(name=name, dc_no=name, date=self.day, unit=self.units[0], issued_kgs=D("1000"), received_kgs=D(kgs), count="42s(P)",
+                                            job_charge=D("53.34"), bales=1)
+        from doubling.models import DoublingRecord
+        DoublingRecord.objects.create(name="D", dc_no="P", date=self.day, unit=self.units[0], issued_kgs=D("970"), received_kgs=D("970"), count="42s(P)",
+                                      received_count="2/42(P)", job_charge=D("21.84"))
+        self.sell("2/42(P)", "970", "198"), self.sell("2/60(P)", "1", "100")
+        self.figures()
+        self.enter(("conv_other", "Sun", "Transportation – 42s(P)", "", "", "50"), ("conv_other", "Sun", "Price-list rate – 42s(P)", "", "236", ""))
+        f = self.figures()
+        sun = next(c for c in f["conversions"] if c["name"] == "Sun")
+        self.assertEqual((sun["cost"], sun["sales"], sun["before_stock"]), (D("215642.10"), D("192060"), D("-23582.10")))
+        self.assertEqual(f["unmatched"], ["2/60(P)"])
+        count = sun["counts"][0]
+        self.assertEqual((count["list_profit"], count["charge_per_count"], round(count["fibre_per_kg"], 2)), (D("13277.90"), D("1.27"), D("144.33")))
+        stock = {x["head"]: x["closing"]["kgs"] for x in sun["stock"]}
+        self.assertEqual(stock, {"Fibre at the conversion unit": 30, "Process stock": 0, "Single yarn (P) – 42s": 0, "Yarn at doubling (P)": 0, "Double yarn (P)": 0, "Waste stock": 0})
+        self.assertEqual(sun["profit"], D("-23582.10") + 30 * 140)
+        # wastage entered: the 30 kg leave the fibre and are waste, sold at the typed rate
+        from conversion.models import ConversionWastage
+        from doubling.models import WastageName
+        WastageName.objects.create(name="Hard")
+        ConversionWastage.objects.create(name="Sun", dc_no="Sun", date=self.day, unit=self.units[0], wastage_name_id="Hard", received_kgs=D("30"))
+        self.enter(("conv_other", "Sun", "Waste sale – 42s(P)", "", "20", ""))
+        sun = next(c for c in self.figures()["conversions"] if c["name"] == "Sun")
+        self.assertEqual((sun["waste_sale"], sun["before_stock"], sun["opening"]), (600, D("-22982.10"), 0))
+        self.assertEqual({x["head"]: x["closing"]["kgs"] for x in sun["stock"]}["Fibre at the conversion unit"], 0)
+        # sold once: the waste is not in the closing stock as well
+        self.assertEqual(({x["head"]: x["closing"]["kgs"] for x in sun["stock"]}["Waste stock"], sun["profit"]), (0, D("-22982.10")))
+        # a typed quantity is where the next month starts from
+        self.enter(("conv_close", "Sun", "Process stock", "100", "150", ""), ("conv_close", "Sun", "Double yarn (P)", "10", "", ""))
+        december = next(c for c in self.client.get(self.URL + "?month=2026-12").context["f"]["conversions"] if c["name"] == "Sun")
+        stock = {x["head"]: x for x in december["stock"]}
+        self.assertEqual([(stock[h]["opening"]["kgs"], stock[h]["closing"]["kgs"]) for h in ("Process stock", "Double yarn (P)")], [(100, 100), (10, 10)])
+        self.assertEqual(stock["Process stock"]["opening"]["amount"], 15000)
+        self.assertContains(self.client.get(self.URL + "entry/?month=2026-11"), "Sun: closing stock")
+
+    def test_target_norm_and_standard_rates(self):
+        from core.models import Config
+        from spinning.models import YarnCount
+        self.enter(("target", "U3", "2/57", "20000", "", ""), ("target", "U9", "2/57", "1", "", ""))
+        fine = next(c for c in self.figures()["units"][2]["counts"] if c["name"] == "2/57")
+        self.assertEqual((fine["target"], fine["reached"], fine["packing"]), (20000, 75, 45000))        # no packing bought: Rs 3 a kg
+        pk = dict(YarnCount.objects.values_list("name", "pk"))
+        self.client.post(self.URL + "entry/", {"month": "2026-11", f"count_norm_{pk['2/57']}": "5", "eb_service_U3": "1234"})
+        f = self.figures()
+        self.assertFalse(f["units"][2]["normed"])       # the other count has none yet
+        self.assertIn("EB charges – Unit 3 (1234)", [x["head"] for s in f["whole"]["expenses"] for x in s["lines"]])
+        Config.objects.create(key=f"count_norm_{pk['2/20']}", value="2.5")
+        u = self.figures()["units"][2]
+        self.assertEqual((u["normed"], [c["share"] for c in u["counts"]]), (True, [50, 50]))            # 15,000 x 5 = 30,000 x 2.5
+        self.assertEqual(self.client.post(self.URL + "entry/", {"month": "2026-11", f"count_norm_{pk['2/57']}": "x"}).status_code, 200)
+
+    def test_locked_month(self):
+        from costing.models import ProfitLossEntry, ProfitLossLock
+        from costing.profit_loss import pack
+        this = timezone.localdate().strftime("%Y-%m")
+        self.client.post(self.URL + "lock/", {"month": this})
+        self.assertEqual(ProfitLossLock.objects.count(), 0)         # not finished yet
+        before = self.figures()
+        self.client.post(self.URL + "lock/", {"month": "2026-11"})
+        self.sell("2/20", "500", "300", "Other")
+        self.assertEqual(pack(self.figures()), pack(before))
+        self.enter(("bank", "", "Bank charges", "", "", "9"), ("bill", "", "U3", "120000", "", "744000"))
+        self.assertEqual(list(ProfitLossEntry.objects.order_by("id").values_list("month", "section", "amount")),
+                         [(date(2026, 11, 1), "bill", 744000), (timezone.localdate().replace(day=1), "adjust", 24000)])
+        self.assertEqual(self.figures()["units"][2]["power"]["amount"], 720000)
+        now = self.client.get(f"{self.URL}?month={this}").context["w"]
+        self.assertIn("EB difference of Unit 3, 11-2026", [x["head"] for s in now["expenses"] for x in s["lines"]])
+        self.enter(("bill", "", "U3", "120000", "", "700000"))
+        self.assertEqual(ProfitLossEntry.objects.get(section="adjust").amount, -20000)
+        self.client.post(self.URL + "lock/", {"month": "2026-11", "action": "unlock"})
+        self.assertEqual((ProfitLossEntry.objects.filter(section="adjust").count(), self.figures()["units"][2]["power"]["amount"]), (0, 700000))
 
 
 class ConversionCostTests(TestCase):

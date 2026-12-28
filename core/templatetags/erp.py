@@ -34,6 +34,27 @@ def num(v, places=None):
 
 
 @register.filter
+def inr(v, places=0):
+    """Rupees and kgs the Indian way: 5,58,28,593; below zero with a minus; None as a dash."""
+    if v is None or v == "":
+        return "–"
+    text = f"{abs(Decimal(str(v))):.{int(places)}f}"
+    whole, _, part = text.partition(".")
+    head, tail = whole[:-3], whole[-3:]
+    while head:
+        head, tail = head[:-2], f"{head[-2:]},{tail}"
+    minus = "−" if v < 0 and text.strip("0.") else ""
+    return minus + tail + (f".{part}" if part else "")
+
+
+@register.filter
+def rs(v, places=0):
+    """inr() with the rupee sign: ₹5,58,28,593, −₹500; None as a dash."""
+    text = inr(v, places)
+    return text if text == "–" else f"−₹{text[1:]}" if text.startswith("−") else f"₹{text}"
+
+
+@register.filter
 def isnum(v):
     return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool)
 

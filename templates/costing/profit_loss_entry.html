@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% load static erp %}
+{% block content %}
+<link href="{% static 'css/profit-loss.css' %}?v={{ asset_version }}" rel="stylesheet">
+<div class="pl pl-entry">
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">A box left empty uses the ERP figure shown in grey, if there is one. Kgs × rate gives the amount.</div></div><a href="{{ back }}" class="btn btn-sm btn-link">Back</a></div>
+{% if errors %}<div class="alert alert-danger"><strong>Not saved.</strong><ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+  <div class="pl-two">
+  {% for g in groups %}<section class="pl-box" aria-label="{{ g.title }}"><h3>{{ g.title }}</h3>{% if g.note %}<p class="note">{{ g.note }}</p>{% endif %}
+    <div class="table-responsive"><table class="pl-table"><thead><tr><th></th>{% for b in g.columns %}<th class="num">{{ labels|get:b }}</th>{% endfor %}</tr></thead><tbody data-section="{{ g.section }}">
+    {% for r in g.rows %}<tr><td>{{ r.label }}<input type="hidden" name="row" value="{{ r.no }}"><input type="hidden" name="section_{{ r.no }}" value="{{ g.section }}"><input type="hidden" name="party_{{ r.no }}" value="{{ g.party }}"><input type="hidden" name="head_{{ r.no }}" value="{{ r.head }}"></td>
+      {% for b, v, hint in r.cells %}<td>{% if v is not None %}<input class="form-control form-control-sm" name="{{ b }}_{{ r.no }}" value="{{ v }}" placeholder="{% if hint is not None %}{{ hint|inr:2 }}{% endif %}" inputmode="decimal" aria-label="{{ g.title }}, {{ r.label }}, {{ labels|get:b }}">{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+    {% if g.add %}<button type="button" class="btn btn-sm btn-outline-primary mt-2" data-add="{{ g.section }}" data-party="{{ g.party }}" data-columns="{{ g.columns|join:',' }}">+ Add line</button>{% endif %}
+  </section>{% endfor %}
+  </div>
+  {% if standing %}<section class="pl-box mt-3" aria-label="Figures of every month"><h3>Figures of every month</h3><p class="note">Costs of a unit are shared by kg × standard units/kg once every count it makes has one; until then by kg × count number.</p>
+    <div class="row g-2 mt-1">{% for key, label, value, default in standing %}<div class="col-sm-6 col-lg-3"><label class="form-label small mb-0" for="s_{{ key }}">{{ label }}</label><input id="s_{{ key }}" name="{{ key }}" value="{{ value }}" placeholder="{{ default|default_if_none:'' }}" class="form-control form-control-sm"></div>{% endfor %}</div></section>{% endif %}
+  <div class="mt-3"><button class="btn btn-primary">Save</button> <a href="{{ back }}" class="btn btn-link">Cancel</a></div>
+</form></div>
+{{ extra|json_script:"extraRows" }}
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var next = 0;
+  function add(button, old) {
+    var no = "n" + next++, tr = document.createElement("tr"), first = document.createElement("td");
+    function box(name, value, type, label) {
+      var i = document.createElement("input"); i.name = name; i.value = value || ""; i.type = type || "text";
+      if (i.type === "text") { i.className = "form-control form-control-sm"; i.setAttribute("aria-label", label); }
+      return i;
+    }
+    first.append(box("row", no, "hidden"), box("section_" + no, button.dataset.add, "hidden"), box("party_" + no, button.dataset.party, "hidden"), box("head_" + no, old && old.head, "text", "Name of the line"));
+    tr.append(first);
+    button.dataset.columns.split(",").forEach(function (b) {
+      var td = document.createElement("td"), i = box(b + "_" + no, old && old.values[b], "text", b); i.inputMode = "decimal"; td.append(i); tr.append(td);
+    });
+    button.closest("section").querySelector("tbody").append(tr);
+    if (!old) first.querySelector("input[type=text]").focus();
+  }
+  document.querySelectorAll("[data-add]").forEach(function (b) { b.addEventListener("click", function () { add(b); }); });
+  JSON.parse(document.getElementById("extraRows").textContent).forEach(function (r) {
+    var b = Array.prototype.find.call(document.querySelectorAll("[data-add]"), function (x) { return x.dataset.add === r.section && x.dataset.party === (r.party || ""); });
+    if (b) add(b, r);
+  });
+})();
+</script>{% endblock %}

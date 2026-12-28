@@ -15,6 +15,7 @@ from core.names import name_add
 from core.warm import SignIn
 from costing import views as costing
 from costing.per_kg_page import cost_per_kg
+from costing.profit_loss_page import profit_loss, profit_loss_entry, profit_loss_lock
 from daily_attendance import views as attendance
 from daily_quality import views as quality
 from doubling import views as doubling
@@ -49,6 +50,9 @@ urlpatterns = [
     path("costing/conversion-cost/<int:pk>/delete/", costing.sheet_delete, name="conversion_cost_delete"),
     path("costing/conversion-cost/amount/<int:pk>/delete/", costing.amount_delete, name="conversion_cost_amount_delete"),
     path("costing/cost-per-kg/", cost_per_kg, name="cost_per_kg"),
+    path("costing/profit-loss/", profit_loss, name="profit_loss"),
+    path("costing/profit-loss/entry/", profit_loss_entry, name="profit_loss_entry"),
+    path("costing/profit-loss/lock/", profit_loss_lock, name="profit_loss_lock"),
     path("sales-record/new/", sales.sales_form, name="sales_new"),
     path("sales-record/<int:pk>/edit/", sales.sales_form, name="sales_edit"),
     path("sales-record/<int:pk>/paid/", sales.sales_paid, name="sales_paid"),
