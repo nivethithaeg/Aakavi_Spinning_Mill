@@ -1,5 +1,9 @@
-"""Bell icon and Alerts page. Alerts are worked out live, so they go away once the entry is corrected."""
+"""Bell icon and Alerts page. Alerts are worked out live, so they go away once the entry is corrected. The number on the bell
+is of the alerts the user has not looked at yet."""
+from hashlib import md5
+
 from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +16,7 @@ from spinning.norms import excesses as production_excesses
 from .cached import cached
 from .exports import export
 from .inventory import PER_BAG, stock_now
-from .models import Unit, has_perm, user_unit_ids
+from .models import SeenAlerts, Unit, has_perm, user_unit_ids
 from .stock import BALE, KINDS, shortages
 
 NORMS = [("doubling", "Doubling Wastage", DOUBLING_NORM), ("conversion", "Conversion Wastage", CONVERSION_NORM)]
@@ -43,9 +47,28 @@ def _alerts(user):
     return found
 
 
+def alert_key(alert):
+    """Stock below zero is the same alert while its kgs change; a wastage alert with other kgs is a new one."""
+    _, area, message, _ = alert
+    text = message.split(": ")[0] if area == "Stock below zero" else message
+    return md5(f"{area}|{text}".encode()).hexdigest()[:12]
+
+
 @login_required
 def alerts_menu(request):
-    return render(request, "reports/_alerts_menu.html", {"alerts": alerts_for(request.user)})
+    """The list under the bell. A POST with the keys of the alerts on the screen marks them as seen."""
+    alerts = alerts_for(request.user)
+    now = {alert_key(a) for a in alerts}
+    row = SeenAlerts.objects.filter(user=request.user).first()
+    old = set(row.keys) if row else set()
+    seen = old & now            # a corrected alert that comes back counts again
+    if request.method == "POST":
+        seen |= now & set(request.POST.get("keys", "").split(","))
+    if seen != old:
+        SeenAlerts.objects.update_or_create(user=request.user, defaults={"keys": sorted(seen)})
+    if request.method == "POST":
+        return HttpResponse(status=204)
+    return render(request, "reports/_alerts_menu.html", {"alerts": alerts, "keys": ",".join(sorted(now)), "unseen": len(now - seen)})
 
 
 @login_required

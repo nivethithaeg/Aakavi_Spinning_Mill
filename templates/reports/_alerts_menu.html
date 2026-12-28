@@ -1,4 +1,4 @@
-<div class="alert-menu-head d-flex justify-content-between align-items-center px-3 py-2 border-bottom" data-count="{{ alerts|length }}">
+<div class="alert-menu-head d-flex justify-content-between align-items-center px-3 py-2 border-bottom" data-count="{{ unseen }}" data-keys="{{ keys }}">
   <strong>Notifications ({{ alerts|length }})</strong><a href="{% url 'alerts' %}" class="small">View all</a>
 </div>
 <div class="alert-menu-body">

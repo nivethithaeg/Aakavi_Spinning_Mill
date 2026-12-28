@@ -11,7 +11,7 @@ AUDITED_APPS = {
     "core", "sales", "purchase", "spinning", "stock_transfer", "doubling", "masters", "inventory", "expenses", "daily_quality", "machine_maintenance", "production", "jobwork", "conversion", "costing", "electricity", "daily_attendance",
     "transfers", "hr", "trade", "quality", "maintenance", "auth",
 }
-SKIP_MODELS = {"AuditLog", "StockMove", "LedgerEntry", "DocSequence", "Session"}
+SKIP_MODELS = {"SeenAlerts", "AuditLog", "StockMove", "LedgerEntry", "DocSequence", "Session"}
 SKIP_FIELDS = {"modified_at", "last_login", "password", "locked_figures"}
 
 

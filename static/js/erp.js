@@ -311,10 +311,19 @@ window.ERPMotion = {
 })();
 ERPMotion.run();
 
-// Notification bell: load alerts in the background so pages stay fast.
+// Notification bell: load alerts in the background so pages stay fast. The number goes away once the list was opened.
 (function () {
   var bell = document.getElementById("alertBell");
   if (!bell) return;
+  var opened = !!document.getElementById("alertsPage"), keys = "", unseen = 0;
+  function seen() {
+    opened = true;
+    if (!unseen) return;
+    unseen = 0;
+    document.getElementById("alertCount").classList.add("d-none");
+    fetch(bell.dataset.url, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]").value }, body: new URLSearchParams({ keys: keys }) }).catch(function () {});
+  }
+  bell.addEventListener("shown.bs.dropdown", seen);
   fetch(bell.dataset.url, { credentials: "same-origin" })
     .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
     .then(function (html) {
@@ -324,6 +333,8 @@ ERPMotion.run();
       var n = head ? parseInt(head.dataset.count, 10) : 0;
       var badge = document.getElementById("alertCount");
       if (n > 0) { badge.textContent = n > 99 ? "99+" : n; badge.classList.remove("d-none"); }
+      keys = head ? head.dataset.keys : ""; unseen = n;
+      if (opened) seen();
     })
     .catch(function () {
       document.getElementById("alertMenu").innerHTML = '<div class="p-3 small text-muted">Could not load alerts.</div>';

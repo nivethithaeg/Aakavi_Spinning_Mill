@@ -129,7 +129,7 @@ class QueryCacheMiddleware:
 
         def note(execute, sql, params, many, context):
             if sql.lstrip()[:6].upper() in ("INSERT", "UPDATE", "DELETE"):
-                names = _named(sql)
+                names = _named(sql) - {"Seen Alerts"}       # no figure depends on it
                 written.update(names)
                 page.wrote = page.wrote or any(_tables()[n] for n in names)
             return execute(sql, params, many, context)

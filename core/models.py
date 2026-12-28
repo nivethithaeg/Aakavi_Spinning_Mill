@@ -248,6 +248,16 @@ def audit(user, action, obj, note="", changes=None):
     )
 
 
+class SeenAlerts(models.Model):
+    """The alerts a user has looked at: the bell counts only the others."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    keys = models.JSONField(default=list)
+
+    class Meta:
+        db_table = "Seen Alerts"
+
+
 class HiddenOption(models.Model):
     """A dropdown value deleted while saved entries still use it: it leaves the dropdown, the old entries keep it."""
 

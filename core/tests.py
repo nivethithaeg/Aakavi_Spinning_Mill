@@ -2588,6 +2588,29 @@ class StockTests(TestCase):
                                 packaging_material="Sack", quantity=2)
         self.assertContains(self.client.get("/alerts/"), "Unit 1, sack: -2.")
 
+    def test_the_bell_counts_alerts_not_seen_yet(self):
+        from core.models import AuditLog
+        from core.querycache import _writes
+        url, big = "/alerts/menu/", dict(self.sale, override_reason="x")
+        bell = lambda: self.client.get(url).context["unseen"]
+        self.client.post("/sales-record/new/", dict(big, kgs="99999", invoice="big"))
+        page = self.client.get(url)
+        self.assertEqual(page.context["unseen"], len(page.context["alerts"]))
+        self.assertGreater(bell(), 0)
+        logs, writes = AuditLog.objects.count(), dict(_writes)
+        with self.settings(REPORT_CACHE_SECONDS=300):
+            self.assertEqual(self.client.post(url, {"keys": page.context["keys"]}).status_code, 204)
+        self.assertEqual((AuditLog.objects.count(), dict(_writes)), (logs, writes))       # the kept figures of the pages stay
+        self.assertEqual(bell(), 0)
+        self.assertEqual(len(self.client.get(url).context["alerts"]), len(page.context["alerts"]))      # still in the list
+        self.client.post("/sales-record/new/", dict(big, kgs="5", invoice="more"))
+        self.assertEqual(bell(), 0)         # the same stock, only more below zero
+        kept = list(SalesRecord.objects.values())
+        SalesRecord.objects.all().delete()
+        self.assertEqual(bell(), 0)
+        SalesRecord.objects.bulk_create(SalesRecord(**row) for row in kept)
+        self.assertGreater(bell(), 0)       # corrected, and wrong again: new
+
     def test_kept_figures_change_with_the_entries(self):
         from django.core.cache import cache
         cache.clear()
