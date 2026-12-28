@@ -1,5 +1,7 @@
 {% extends "admin/base_site.html" %}{% load static %}
 {% block extrahead %}{{ block.super }}
+<script src="{% static 'js/admin-theme.js' %}?v={{ asset_version }}"></script>
+<link rel="stylesheet" href="{% static 'css/admin-dark.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/popup.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/admin-motion.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/admin-phone.css' %}?v={{ asset_version }}">

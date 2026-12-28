@@ -1,0 +1,15 @@
+/* The admin pages in the dark colours of the ERP. Light keeps Django's own colours. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #127fa6; --secondary: #0f3349; --accent: #7fd3f2; --primary-fg: #fff;
+  --header-bg: #0f3349; --header-color: #d2e4ef; --header-branding-color: #eef6fb; --header-link-color: #eef6fb;
+  --breadcrumbs-bg: #133c55; --breadcrumbs-fg: #a9c6d8; --breadcrumbs-link-fg: #eef6fb;
+  --body-bg: #0a2638; --body-fg: #eef6fb; --body-quiet-color: #a9c6d8; --body-loud-color: #fff;
+  --link-fg: #7fd3f2; --link-hover-color: #9adcf3; --link-selected-fg: #9adcf3;
+  --hairline-color: #1f4c66; --border-color: #2b5f7d; --darkened-bg: #0f3349; --selected-bg: #133c55; --selected-row: #174763;
+  --button-bg: #127fa6; --button-hover-bg: #0e6c8e; --default-button-bg: #0e6c8e; --default-button-hover-bg: #127fa6;
+  --object-tools-bg: #174763; --object-tools-hover-bg: #2b5f7d; --close-button-bg: #174763; --close-button-hover-bg: #2b5f7d;
+  --error-fg: #f58cb1; --message-success-bg: #0f3f3a; --message-warning-bg: #33382c; --message-error-bg: #3a2342;
+}
+html[data-theme="dark"] #toolbar form input[type="submit"], html[data-theme="dark"] #changelist .actions .button { background: #133c55; color: #eef6fb; box-shadow: none; }
+@media (max-width: 575.98px) { html[data-theme="dark"] #result_list.am-cards tbody tr { background: #0f3349; } }

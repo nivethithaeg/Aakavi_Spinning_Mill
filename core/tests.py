@@ -1766,6 +1766,14 @@ class ProfitLossTests(TestCase):
         self.assertEqual(stock["Process stock"]["opening"]["amount"], 15000)
         self.assertContains(self.client.get(self.URL + "entry/?month=2026-11"), "Sun: closing stock")
 
+    def test_admin_pages_follow_the_theme(self):
+        self.admin.is_staff = self.admin.is_superuser = True
+        self.admin.save()
+        self.client.force_login(self.admin)
+        page = self.client.get("/admin/auth/user/").content.decode()
+        self.assertLess(page.index("js/admin-theme.js"), page.index("<body"))
+        self.assertGreater(page.index("css/admin-dark.css"), page.index("css/dark_mode.css"))
+
     def test_target_norm_and_standard_rates(self):
         from core.models import Config
         from spinning.models import YarnCount
