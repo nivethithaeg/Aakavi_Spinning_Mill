@@ -16,7 +16,7 @@
   </div>
   {% if standing %}<section class="pl-box mt-3" aria-label="Figures of every month"><h3>Figures of every month</h3><p class="note">Costs of a unit are shared by kg × standard units/kg once every count it makes has one; until then by kg × count number.</p>
     <div class="row g-2 mt-1">{% for key, label, value, default in standing %}<div class="col-sm-6 col-lg-3"><label class="form-label small mb-0" for="s_{{ key }}">{{ label }}</label><input id="s_{{ key }}" name="{{ key }}" value="{{ value }}" placeholder="{{ default|default_if_none:'' }}" class="form-control form-control-sm"></div>{% endfor %}</div></section>{% endif %}
-  <div class="mt-3"><button class="btn btn-primary">Save</button> <a href="{{ back }}" class="btn btn-link">Cancel</a></div>
+  <div class="mt-3 pl-save"><button class="btn btn-primary">Save</button> <a href="{{ back }}" class="btn btn-link">Cancel</a></div>
 </form></div>
 {{ extra|json_script:"extraRows" }}
 {% endblock %}

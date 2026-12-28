@@ -60,3 +60,16 @@
 @media (max-width: 900px) { .pl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pl-two, .pl-three { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 430px) { .pl-count .pl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media print { .pl [data-panel] { display: block !important; } .pl-box { break-inside: avoid-page; } }
+/* phones: a line is its name with the boxes side by side below it, and Save stays in sight */
+@media (max-width: 575.98px) {
+  .pl table.pl-table.phone-cards > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1.25fr); gap: 6px 8px; padding: 10px 0; margin: 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; box-shadow: none; background: transparent; }
+  .pl table.pl-table.phone-cards > tbody > tr > td { display: block; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left; }
+  .pl table.pl-table.phone-cards > tbody > tr > td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .pl table.pl-table.phone-cards > tbody > tr > td:first-child::before { content: none; }
+  .pl table.pl-table.phone-cards > tbody > tr > td::before { display: block; max-width: none; margin: 0 0 3px; font-size: 10.5px; }
+  .pl table.pl-table.phone-cards > tbody > tr > td input.form-control { width: 100%; max-width: none; min-width: 0; padding-left: 8px; padding-right: 8px; }
+  .pl table.pl-stock.phone-cards.phone-cards > tbody > tr { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .pl-stock input { appearance: textfield; -moz-appearance: textfield; } .pl-stock input::-webkit-inner-spin-button { display: none; }
+  .pl .pl-stock.phone-cards > tbody > tr > td:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  .pl-entry .pl-save { position: sticky; bottom: 0; z-index: 5; margin: 0 -14px; padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--line); }
+}
