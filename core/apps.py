@@ -7,3 +7,8 @@ class CoreConfig(AppConfig):
 
     def ready(self):
         from . import signals  # noqa: F401
+        from conversion.models import ConversionRecord, ConversionWastage
+        from doubling.models import DoublingRecord, DoublingWastage
+        from doubling.pending import connect
+        connect(DoublingRecord, DoublingWastage)
+        connect(ConversionRecord, ConversionWastage)

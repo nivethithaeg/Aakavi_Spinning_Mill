@@ -582,8 +582,8 @@ class DoublingTests(TestCase):
             self.assertEqual(totals("count"), (4, [D("50"), D("49"), D("200"), D("180"), D("10")]))
             self.assertEqual(totals("packaging-material"), (3, [D("80"), 40, D("7")]))
             self.assertEqual(totals("fibre"), (1, [D("5"), D("50")]))
-            self.assertEqual(totals("doubling"), (3, [D("200"), D("180"), D("20"), D("1"), D("360")]))
-            self.assertEqual(totals("conversion-unit"), (2, [3, D("100"), D("90"), 4, D("10"), D("1"), D("180")]))
+            self.assertEqual(totals("doubling"), (3, [D("200"), D("180"), D("19"), D("1"), D("360")]))
+            self.assertEqual(totals("conversion-unit"), (2, [3, D("100"), D("90"), 4, D("9"), D("1"), D("180")]))
             self.assertEqual(totals("doubling", "?name=LAKSHMI&date_from=2026-12-11")[0], 1)     # same name, other spelling
             self.assertEqual(totals("doubling", "?unit=U2")[0], 1)
             self.assertEqual(totals("supplier", "?name=Nobody")[0], 0)
@@ -1504,6 +1504,106 @@ class DoublingWastageKgsTests(TestCase):
         self.assertEqual(self.client.post("/doubling-wastage/new/", entry).status_code, 302)
         self.assertEqual(DoublingWastage.objects.get().received_kgs, 0)
         self.assertIn("received_kgs", self.client.post("/conversion-wastage/new/", entry).context["form"].errors)
+
+
+class WastageReducesPendingTests(TestCase):
+    """Pending Kgs = Issued - Received - wastage, on doubling and on conversion."""
+    client_class = ReasonClient
+
+    def setUp(self):
+        from core.models import Unit
+        from doubling.models import WastageName
+        from spinning.models import YarnCount
+        YarnCount.objects.get_or_create(name="2/42"), WastageName.objects.get_or_create(name="Hard waste")
+        units = [Unit.objects.create(code=f"U{i}", name=f"Unit {i}") for i in (1, 2)]
+        admin = User.objects.create_user("admin", "", "x")
+        UserProfile.objects.create(user=admin, role=roles.ADMIN).units.set(units)
+        self.client.force_login(admin)
+
+    def pages(self):
+        from conversion.models import ConversionRecord, ConversionWastage
+        from doubling.models import DoublingRecord, DoublingWastage
+        return (("/doubling/", "/doubling-wastage/", DoublingRecord, DoublingWastage, {}),
+                ("/conversion/", "/conversion-wastage/", ConversionRecord, ConversionWastage, {"bales": 1}))
+
+    def job(self, model, dc, day, extra, unit="U1", issued="1000", received="900"):
+        return model.objects.create(name="Lakshmi", dc_no=dc, date=date(2026, 12, day), unit_id=unit, issued_kgs=D(issued),
+                                    received_kgs=D(received), count="2/42", job_charge=D("2"), **extra)
+
+    def waste(self, url, kgs, dc="", unit="U1", name=" LAKSHMI ", edit=None):
+        return self.client.post(f"{url}{edit}/edit/" if edit else f"{url}new/", dict(
+            name=name, dc_no=dc, date="2026-12-20", unit=unit, wastage_name="Hard waste", received_kgs=kgs), follow=True)
+
+    def test_wastage_page_reduces_pending(self):
+        from core.models import AuditLog
+        for list_url, url, Record, Wastage, extra in self.pages():
+            with self.subTest(url):
+                # newest first, so that the order is by date and not by entry
+                b, a = self.job(Record, "B", 12, extra), self.job(Record, "A", 10, extra)
+                other = self.job(Record, "A", 9, extra, unit="U2")
+
+                def pending():
+                    return [Record.objects.get(pk=r.pk).pending_kgs for r in (a, b, other)]
+                Wastage.objects.create(name="Lakshmi", date=date(2026, 12, 1), unit_id="U1", wastage_name_id="Hard waste",
+                                       received_kgs=D("1")).delete()
+                self.assertEqual(pending(), [100, 100, 100])
+                self.assertContains(self.waste(url, "30", "b"), "DC B: 30 kgs less, pending 70 kgs.")     # by DC No.
+                w = Wastage.objects.get()
+                self.assertEqual(pending(), [100, 70, 100])
+                self.waste(url, "120", "", edit=w.pk)                       # no DC No.: oldest first, then the next
+                self.assertEqual(pending(), [0, 80, 100])
+                self.waste(url, "10", "not a DC", edit=w.pk)                # a DC No. no dispatch has: the same
+                self.assertEqual(pending(), [90, 100, 100])
+                self.waste(url, "10", "A", unit="U2", edit=w.pk)            # its own unit first
+                self.assertEqual(pending(), [100, 100, 90])
+                self.waste(url, "130", "A", edit=w.pk)                      # more than was pending is seen
+                self.assertEqual(pending(), [-30, 100, 100])
+                self.assertEqual(Record.objects.get(pk=a.pk).payment, 1800)      # payment stays on the received kgs
+
+                totals = dict(self.client.get(list_url).context["totals"])
+                self.assertEqual((totals["wastage_kgs"], totals["pending_kgs"]), (130, 170))
+                self.assertEqual(self.client.get(list_url + "?export=xlsx").status_code, 200)
+
+                self.client.post(f"{url}{w.pk}/delete/")
+                self.assertEqual(pending(), [100, 100, 100])
+                log = AuditLog.objects.filter(action="DELETE", model=Wastage._meta.label).latest("pk")
+                self.client.post(f"/activity-log/{log.pk}/restore/")
+                self.assertEqual(pending(), [-30, 100, 100])
+
+    def test_total_of_a_name(self):
+        """Three entries of a name: added up; the pending kgs show in brackets how the wastage was taken off."""
+        for list_url, url, Record, Wastage, extra in self.pages():
+            with self.subTest(url):
+                for dc, day, name in (("A", 10, "Lakshmi"), ("B", 11, " lakshmi "), ("C", 12, "LAKSHMI")):
+                    r = self.job(Record, dc, day, extra)
+                    Record.objects.filter(pk=r.pk).update(name=name)
+                Record.objects.create(name="Ravi", dc_no="D", date=date(2026, 12, 9), unit_id="U1", issued_kgs=D("50"),
+                                      received_kgs=D("50"), job_charge=D("2"), **extra)
+                self.waste(url, "20", "B")
+                self.waste(url, "30", unit="U2")        # no dispatch from unit 2: matched by the name all the same
+                for query in ("", "?name=lakshmi"):
+                    page = self.client.get(list_url + query)
+                    totals = [o.name_total for o, _ in page.context["rows"] if o.name_total]
+                    self.assertEqual(len(totals), 1)        # Ravi has one entry and no wastage: no total row
+                    cells = dict(totals[0]["cells"])
+                    self.assertEqual((totals[0]["entries"], cells["issued_kgs"], cells["received_kgs"], cells["wastage_kgs"],
+                                      cells["pending_kgs"], totals[0]["before"]), (3, 3000, 2700, 50, 250, 300))
+                    self.assertContains(page, "(300 − 50 = 250)")
+
+    def test_dispatch_entered_or_changed_after_the_wastage(self):
+        for list_url, url, Record, Wastage, extra in self.pages():
+            with self.subTest(url):
+                self.assertContains(self.waste(url, "25", "A"), "no Pending Kgs was reduced")
+                a = self.job(Record, "A", 10, extra)
+                self.assertEqual((a.wastage_kgs, a.pending_kgs), (25, 75))
+                a.received_kgs = D("975")
+                a.save()
+                a.refresh_from_db()
+                self.assertEqual(a.pending_kgs, 0)
+                a.name = "Somebody else"
+                a.save()
+                a.refresh_from_db()
+                self.assertEqual((a.wastage_kgs, a.pending_kgs), (0, 25))
 
 
 class ConversionCostTests(TestCase):

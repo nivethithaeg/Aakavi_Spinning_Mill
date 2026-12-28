@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from core import stock
 from core.exports import export
 from core.forms import formfield_callback, style
-from core.grouping import by_name, grouped_page, only_name
+from core.grouping import by_name, grouped_page, name_key, only_name
 from core.models import Unit, full_control, has_perm, user_unit_ids
 from core.views import add_option, need
 from core.names import name_dropdown
@@ -18,7 +18,7 @@ from spinning.counts import count_dropdown
 from spinning.models import YarnCount
 
 from .models import DoublingRecord, DoublingWastage, WastageName
-from .norms import DOUBLING_NORM, entry_key
+from .norms import DOUBLING_NORM, entry_key, kgs
 
 TITLE = "Dispatches/Received"
 
@@ -41,11 +41,11 @@ DOUBLING = JobWorkPage(
     [("Name", "name"), ("Date", "date"), ("DC No.", "dc_no"), ("Unit", "unit_id"),
      ("Issued Kgs", "issued_kgs"), ("Issued Bags", "issued_bags"), ("Issued Count", "count"),
      ("Received Kgs", "received_kgs"), ("Received Bags", "received_bags"), ("Received Count", "received_count"),
-     ("Pending Kgs", "pending_kgs"), ("Job Charge", "job_charge"), ("Payment", "payment"), ("Remarks", "remarks")],
+     ("Wastage Kgs", "wastage_kgs"), ("Pending Kgs", "pending_kgs"), ("Job Charge", "job_charge"), ("Payment", "payment"), ("Remarks", "remarks")],
     groups=[("Issued", {"issued_kgs": "Kg", "issued_bags": "Bags", "count": "Count"}),
             ("Received", {"received_kgs": "Kg", "received_bags": "Bags", "received_count": "Count"})],
     counts=("count", "received_count"), count_add="doubling_count_add")
-TOTALS = ("bales", "issued_kgs", "issued_bags", "received_kgs", "received_bags", "pending_kgs", "payment")
+TOTALS = ("bales", "issued_kgs", "issued_bags", "received_kgs", "received_bags", "wastage_kgs", "pending_kgs", "payment")
 
 
 def header(page):
@@ -102,6 +102,19 @@ def _cell(obj, name, as_of=None):
     return unit_no(obj.unit_id) if name == "unit_id" else getattr(obj, name)
 
 
+def name_totals(qs, names):
+    """{pk of the last entry of a name in the list: [(column, total)]}, for names with more than one entry or with wastage."""
+    fields, found = [n for n in names if n in TOTALS], {}
+    for pk, name, *values in qs.values_list("pk", "name", *fields):
+        t = found.setdefault(name_key(name), {"entries": 0, "sums": dict.fromkeys(fields, 0)})
+        t["last"], t["entries"] = pk, t["entries"] + 1
+        for n, v in zip(fields, values):
+            t["sums"][n] += v
+    return {t["last"]: {"entries": t["entries"], "cells": [(n, t["sums"].get(n, "")) for n in names],
+                        "wastage": t["sums"]["wastage_kgs"], "before": t["sums"]["pending_kgs"] + t["sums"]["wastage_kgs"]}
+            for t in found.values() if t["entries"] > 1 or t["sums"]["wastage_kgs"]}
+
+
 def jobwork_list(request, page):
     need(request, page.module)
     g, qs = request.GET, records(request, page)
@@ -131,6 +144,9 @@ def jobwork_list(request, page):
     names = [c[1] for c in page.columns]
     sums = qs.aggregate(**{f"sum_{n}": Sum(n) for n in names if n in TOTALS})
     current = grouped_page(qs, "name", g.get("page"), oldest_first=bool(g.get("name")))
+    of_name = name_totals(by_name(qs, "name", oldest_first=bool(g.get("name"))), names)
+    for o in current:
+        o.name_total = of_name.get(o.pk)
     return render(request, "doubling/list.html", {
         "title": TITLE, "section": page.name, "urls": page, "page": current, "query": params.urlencode(),
         "columns": page.columns, "head": header(page)[0], "subhead": header(page)[1],
@@ -235,6 +251,11 @@ def jobwork_wastage_list(request, page):
     })
 
 
+def taken_text(wastage):
+    """Which dispatches the wastage was taken from, and what is still pending there."""
+    return "".join(f" DC {r.dc_no}: {kgs(taken)} kgs less, pending {kgs(r.pending_kgs)} kgs." for r, taken in wastage.taken_from)
+
+
 def jobwork_wastage_form(request, page, pk=None):
     need(request, page.module, "edit")
     obj = get_object_or_404(page.model, pk=pk) if pk else None
@@ -246,7 +267,10 @@ def jobwork_wastage_form(request, page, pk=None):
     form.fields["unit"].required = True
     if request.method == "POST" and form.is_valid():
         rec = form.save()
-        messages.success(request, f"Saved: {rec}, {rec.received_kgs.normalize():f} kgs.")
+        messages.success(request, f"Saved: {rec}, {rec.received_kgs.normalize():f} kgs.{taken_text(rec)}")
+        if rec.received_kgs and not rec.taken_from:
+            messages.warning(request, f"No dispatch of {rec.name} was found in "
+                                      f"Dispatches/Received, so no Pending Kgs was reduced.")
         excess = page.norm.excesses().get(entry_key(rec)) if page.norm else None
         if excess:
             messages.warning(request, excess.message)
