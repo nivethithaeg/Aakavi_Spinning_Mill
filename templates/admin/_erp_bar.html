@@ -1,0 +1,14 @@
+{% load erp admin_urls %}{% if request.user.is_authenticated %}{% if opts %}{% url opts|admin_urlname:'changelist' as list_url %}{% endif %}
+<div class="am-bar">
+  <button type="button" class="am-menu-btn" id="amMenuBtn" aria-haspopup="dialog"><span aria-hidden="true">☰</span> Menu</button>
+  <a class="am-back" href="{% if list_url and request.path != list_url %}{{ list_url }}{% else %}{% url 'home' %}{% endif %}"><span aria-hidden="true">←</span> Back</a>
+</div>
+<dialog class="am-menu" id="amMenu" aria-label="ERP modules">
+  <div class="am-menu-head"><strong>AAKAVI ERP</strong><button type="button" id="amMenuClose" aria-label="Close menu">✕</button></div>
+  <nav>
+    {% for label, url, icon in top_menu %}<a href="{{ url }}">{{ label }}</a>{% endfor %}
+    {% for group, items in menu %}<details{% for label, url, depth in items %}{% if url and request.path|startswith:url %} open{% endif %}{% endfor %}><summary>{{ group }}</summary>
+      {% for label, url, depth in items %}{% if not url %}<div class="am-sub">{{ label }}</div>{% else %}<a href="{{ url }}"{% if request.path|startswith:url %} aria-current="page"{% endif %}>{{ label }}</a>{% endif %}{% endfor %}
+    </details>{% endfor %}
+  </nav>
+</dialog>{% endif %}

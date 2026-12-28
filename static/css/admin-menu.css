@@ -1,0 +1,18 @@
+/* The admin pages: a bar with the ERP menu and Back */
+.am-bar { display: flex; gap: 8px; padding: 8px 40px; background: var(--darkened-bg, #f8f8f8); border-bottom: 1px solid var(--hairline-color, #e8e8e8); }
+.am-bar .am-menu-btn, .am-bar .am-back { display: inline-flex; align-items: center; gap: 7px; box-sizing: border-box; min-height: 40px; padding: 0 14px; border: 1px solid var(--border-color, #ccc);
+  border-radius: 8px; background: var(--body-bg, #fff); color: var(--body-fg, #333); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.am-bar .am-menu-btn:hover, .am-bar .am-back:hover { background: var(--selected-bg, #e4e4e4); }
+.am-menu { box-sizing: border-box; width: min(300px, 86vw); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto;
+  background: var(--body-bg, #fff); color: var(--body-fg, #333); box-shadow: 0 0 30px rgba(0, 0, 0, .35); }
+.am-menu::backdrop { background: rgba(8, 22, 34, .5); }
+.am-menu-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; background: var(--header-bg, #417690); color: #fff; }
+.am-menu-head button { width: 40px; height: 40px; border: 0; background: transparent; color: inherit; font-size: 1rem; cursor: pointer; }
+.am-menu nav { padding: 8px 0 24px; }
+.am-menu a, .am-menu summary { display: flex; align-items: center; min-height: 42px; padding: 0 16px; color: var(--body-fg, #333); font-weight: 600; text-decoration: none; cursor: pointer; }
+.am-menu summary::after { content: "▾"; margin-left: auto; color: var(--body-quiet-color, #666); } .am-menu details[open] > summary::after { content: "▴"; }
+.am-menu details a { padding-left: 32px; font-weight: 400; }
+.am-menu a:hover, .am-menu summary:hover, .am-menu a[aria-current] { background: var(--selected-bg, #e4e4e4); } .am-menu a[aria-current] { font-weight: 600; }
+.am-menu .am-sub { padding: 10px 16px 2px 32px; color: var(--body-quiet-color, #666); font-size: .72rem; font-weight: 600; text-transform: uppercase; }
+@media (max-width: 767px) { .am-bar { padding: 8px 14px; } }
+@media print { .am-bar { display: none; } }

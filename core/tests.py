@@ -1773,6 +1773,13 @@ class ProfitLossTests(TestCase):
         page = self.client.get("/admin/auth/user/").content.decode()
         self.assertLess(page.index("js/admin-theme.js"), page.index("<body"))
         self.assertGreater(page.index("css/admin-dark.css"), page.index("css/dark_mode.css"))
+        # the ERP menu, and Back: the list goes to the ERP, a user goes to the list
+        self.assertContains(self.client.get("/admin/auth/user/"), 'class="am-back" href="/"')
+        self.assertContains(self.client.get(f"/admin/auth/user/{self.admin.pk}/change/"), 'class="am-back" href="/admin/auth/user/"')
+        self.assertIn('href="/costing/profit-loss/"', page)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.client.logout()
+        self.assertNotContains(self.client.get("/admin/login/"), "am-bar")
 
     def test_target_norm_and_standard_rates(self):
         from core.models import Config

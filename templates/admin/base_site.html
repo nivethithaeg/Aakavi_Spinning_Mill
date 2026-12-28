@@ -2,9 +2,12 @@
 {% block extrahead %}{{ block.super }}
 <script src="{% static 'js/admin-theme.js' %}?v={{ asset_version }}"></script>
 <link rel="stylesheet" href="{% static 'css/admin-dark.css' %}?v={{ asset_version }}">
+<link rel="stylesheet" href="{% static 'css/admin-menu.css' %}?v={{ asset_version }}">
+<script src="{% static 'js/admin-menu.js' %}?v={{ asset_version }}" defer></script>
 <link rel="stylesheet" href="{% static 'css/popup.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/admin-motion.css' %}?v={{ asset_version }}">
 <link rel="stylesheet" href="{% static 'css/admin-phone.css' %}?v={{ asset_version }}">
 <script src="{% static 'js/popup.js' %}?v={{ asset_version }}" defer></script>
 <script src="{% static 'js/admin-phone.js' %}?v={{ asset_version }}" defer></script>
 <script src="{% static 'js/admin-motion.js' %}?v={{ asset_version }}" defer></script>{% endblock %}
+{% block nav-breadcrumbs %}{% include "admin/_erp_bar.html" %}{{ block.super }}{% endblock %}
