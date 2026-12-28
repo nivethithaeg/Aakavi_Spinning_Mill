@@ -5,15 +5,16 @@
   <div class="card mb-3 bal-entry" style="max-width:560px"><div class="card-body">
     {{ form.non_field_errors }}
     {% for field in form %}
+    {% if field.name == "cash_ho" %}<div class="row g-2 align-items-center mb-2">
+      <label class="col-5 col-form-label fw-semibold" for="cashTotal">Cash <span class="small text-muted fw-normal">HO + Mill</span></label>
+      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span><input id="cashTotal" class="form-control form-control-sm total-box fw-bold" value="{% if saved %}{{ saved.cash }}{% endif %}" readonly tabindex="-1"></div></div>
+    </div>
+    {% endif %}
     <div class="row g-2 align-items-center mb-2">
       <label class="col-5 col-form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if can_enter %} <span class="text-danger">*</span>{% endif %}</label>
       <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span>{{ field }}</div>{{ field.errors }}</div>
     </div>
     {% endfor %}
-    <div class="row g-2 align-items-center mb-2">
-      <label class="col-5 col-form-label fw-semibold" for="cashTotal">Cash <span class="small text-muted fw-normal">HO + Mill</span></label>
-      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span><input id="cashTotal" class="form-control form-control-sm total-box fw-bold" value="{% if saved %}{{ saved.cash }}{% endif %}" readonly tabindex="-1"></div></div>
-    </div>
     {% if saved %}
     <div class="small text-muted mt-2"><i class="bi bi-lock bal-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
     {% elif not can_enter %}
