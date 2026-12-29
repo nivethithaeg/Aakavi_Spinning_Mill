@@ -1,6 +1,5 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -13,7 +12,8 @@ POSITIVE = [MinValueValidator(Decimal("0.01"))]
 class JobWorkRecord(models.Model):
     """Material issued to a job worker and what came back, one row per DC. Shared by doubling and conversion.
 
-    Pending kgs and payment are always calculated here, never typed in.
+    Pending kgs and payment are always calculated here, never typed in. More may come back than was issued on the entry
+    (then Pending Kgs is below 0).
     """
 
     date = models.DateField(default=timezone.localdate, db_index=True)
@@ -43,8 +43,6 @@ class JobWorkRecord(models.Model):
     def clean(self):
         if self.received_kgs is None:
             self.received_kgs = Decimal("0")
-        if self.issued_kgs is not None and self.received_kgs > self.issued_kgs:
-            raise ValidationError({"received_kgs": "Received Kgs cannot be more than Issued Kgs."})
 
     def save(self, *args, **kwargs):
         issued, received, charge = (Decimal(str(v or 0)) for v in (self.issued_kgs, self.received_kgs, self.job_charge))

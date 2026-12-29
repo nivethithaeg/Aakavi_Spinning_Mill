@@ -242,7 +242,7 @@ class DoublingTests(TestCase):
             fields = self.client.get("/conversion/new/").context["form"].fields
             self.assertEqual(list(fields), ["date", "name", "dc_no", "unit", "bales", "issued_kgs", "count", "received_kgs",
                                             "received_bags", "job_charge", "remarks"])
-            for field, value in (("bales", ""), ("bales", "0"), ("received_kgs", "1001"), ("received_bags", "-1")):
+            for field, value in (("bales", "-1"), ("issued_kgs", "-1"), ("received_kgs", "-1"), ("received_bags", "-1")):
                 page = self.client.post("/conversion/new/", dict(data, **{field: value}))
                 self.assertEqual(list(page.context["form"].errors), [field])
             self.client.post("/conversion/new/", data)
@@ -262,6 +262,19 @@ class DoublingTests(TestCase):
             self.assertEqual(due(), "")                                                        # all received
             self.client.post(f"/conversion/{r.pk}/delete/")
             self.assertEqual(ConversionRecord.objects.count(), 0)
+            # more may be received than was issued: pending goes below 0
+            self.client.post("/conversion/new/", dict(data, bales="1", issued_kgs="300", received_kgs="600"))
+            r = ConversionRecord.objects.get()
+            self.assertEqual((r.issued_kgs, r.received_kgs, r.pending_kgs), (300, 600, -300))
+            r.delete()
+            # bales and issued kgs are not required, also when yarn was received
+            self.assertFalse(fields["bales"].required or fields["issued_kgs"].required)
+            self.client.post("/conversion/new/", dict(data, bales="", issued_kgs="", received_kgs="100"))
+            r = ConversionRecord.objects.get()
+            self.assertEqual((r.bales, r.issued_kgs, r.received_kgs, r.pending_kgs, r.payment), (0, 0, D("100"), D("-100"), D("950")))
+            for url in ("/conversion/", f"/conversion/{r.pk}/edit/", "/inventory/", "/costing/profit-loss/?month=2026-12"):
+                self.assertEqual(self.client.get(url).status_code, 200, url)
+            r.delete()
 
     def test_packaging_pending_follows_received_bags(self):
         from conversion.models import ConversionRecord, PackagingMaterial
@@ -741,8 +754,7 @@ class DoublingTests(TestCase):
             self.assertEqual(self.client.post("/doubling-wastage/name/add/", {"name": "Hard waste"}).json()["id"], "Hard waste")
             self.assertContains(self.client.get(base + "new/"), ">Hard waste</option>", count=1)
             data = dict(name="Lakshmi", dc_no="", date="2026-12-15", unit="U1", wastage_name="Hard waste", received_kgs="12.5")
-            needed = ("name", "date", "unit", "wastage_name") + (() if model.__name__ == "DoublingWastage" else ("received_kgs",))
-            for field in needed:                                    # Received Kgs is not needed on doubling
+            for field in ("name", "date", "unit", "wastage_name"):          # Received Kgs is not needed
                 page = self.client.post(base + "new/", dict(data, **{field: ""}))
                 self.assertEqual(list(page.context["form"].errors), [field])
             self.assertRedirects(self.client.post(base + "new/", data), base)
@@ -1494,18 +1506,21 @@ class SalesCountFilterTests(TestCase):
 
 
 class DoublingWastageKgsTests(TestCase):
-    def test_received_kgs_not_needed_on_doubling_only(self):
+    def test_received_kgs_not_needed(self):
         from core.models import Unit
         from doubling.models import DoublingWastage, WastageName
         unit = Unit.objects.create(code="U1", name="Unit 1")
         admin = User.objects.create_user("admin", "", "x")
         UserProfile.objects.create(user=admin, role=roles.ADMIN).units.add(unit)
         self.client.force_login(admin)
+        from conversion.models import ConversionWastage
         waste, _ = WastageName.objects.get_or_create(name="Hard waste")
         entry = dict(name="Lakshmi", dc_no="", date="2026-12-19", unit="U1", wastage_name=waste.name, received_kgs="")
         self.assertEqual(self.client.post("/doubling-wastage/new/", entry).status_code, 302)
         self.assertEqual(DoublingWastage.objects.get().received_kgs, 0)
-        self.assertIn("received_kgs", self.client.post("/conversion-wastage/new/", entry).context["form"].errors)
+        self.assertEqual(self.client.post("/conversion-wastage/new/", entry).status_code, 302)
+        self.assertEqual(ConversionWastage.objects.get().received_kgs, 0)
+        self.assertIn("received_kgs", self.client.post("/conversion-wastage/new/", dict(entry, received_kgs="-1")).context["form"].errors)
 
 
 class WastageReducesPendingTests(TestCase):
@@ -1636,7 +1651,10 @@ class ProfitLossTests(TestCase):
         sheet = CostSheet.objects.create(date=self.day, unit=u3)
         for head, amount in (("Labour salary", "1000000"), ("Food", "100000"), ("Overhead", "100000")):
             CostHead.objects.get_or_create(name=head)
-            CostAmount.objects.create(sheet=sheet, head_id=head, amount=D(amount))
+            CostAmount.objects.create(sheet=sheet, head_id=head, amount=D(amount) * 7)
+        # the Conversion cost page is not used: only these Daily expenses
+        for text, amount in (("Labour wages", "1000000"), ("Canteen", "100000"), ("Repairs", "100000")):
+            self.spend(text, amount, unit=u3)
         for count, charge in (("2/57", "29.64"), ("2/20", "10.40")):
             DoublingRecord.objects.create(name="D", dc_no=count, date=self.day, unit=u3, issued_kgs=D("100"), received_kgs=D("100"), count=count, job_charge=D(charge))
         self.sell("2/57", "100", "269"), self.sell("2/20", "100", "208")
@@ -1645,6 +1663,11 @@ class ProfitLossTests(TestCase):
         SalesCategory.objects.get_or_create(name=category)
         SalesRecord.objects.create(date=self.day, name="R", invoice=f"{count}{category}", phone_number="9876543210", unit=self.units[2], count=count, kgs=D(kgs),
                                    rate=D(rate), cgst_percent=D("2.5"), sgst_percent=D("2.5"), payment_terms_status="Unpaid", category_id=category)
+
+    def spend(self, text, amount, category="Others", unit=None, status="POSTED"):
+        from expenses.models import Expense, ExpenseCategory
+        Expense.objects.create(unit=unit or self.units[1], date=self.day, category=ExpenseCategory.objects.get(name=category, active=True), description=text,
+                               amount=D(amount), payee="P", status=status, doc_no=text)
 
     def figures(self, query=""):
         page = self.client.get(f"{self.URL}?month=2026-11{query}")
@@ -1692,28 +1715,29 @@ class ProfitLossTests(TestCase):
 
     def test_whole_mill_with_stock_and_typed_figures(self):
         w = self.figures()["whole"]
-        # sales 47,700; bales 84,00,000, power 7,20,000, workers 10,00,000, doubling 4,004; food and overhead are not in this view
-        self.assertEqual((w["with_stock"], w["earned"], w["spent"]), (False, 47700, 8400000 + 720000 + 1000000 + 4004))
+        # sales 47,700; bales 84,00,000, power 7,20,000, workers 10,00,000, canteen and repairs 2,00,000, doubling 4,004
+        self.assertEqual((w["with_stock"], w["earned"], w["spent"]), (False, 47700, 8400000 + 720000 + 1200000 + 4004))
         self.assertIn("Closing stock", w["missing"])
         self.enter(("closing", "", "PSF", "100", "150", ""), ("bank", "", "Bank interest", "", "", "500"), ("general", "", "My own line", "", "", "25"))
         w = self.figures()["whole"]
-        self.assertEqual((w["with_stock"], w["closing"], w["spent"]), (False, 15000, 10124529))       # no opening stock: not counted
+        self.assertEqual((w["with_stock"], w["closing"], w["spent"]), (False, 15000, 10324529))       # no opening stock: not counted
         self.enter(("opening", "", "PSF", "200", "150", ""))
         w = self.figures()["whole"]
-        self.assertEqual((w["with_stock"], w["profit"]), (True, 47700 + 15000 - 10124529 - 30000))
+        self.assertEqual((w["with_stock"], w["profit"]), (True, 47700 + 15000 - 10324529 - 30000))
         december = self.client.get(self.URL + "?month=2026-12").context["w"]
         self.assertEqual(december["opening"], 15000)          # the closing stock of November
         self.enter(("closing", "", "PSF", "", "", ""))      # emptied: removed
         self.assertEqual(self.figures()["whole"]["with_stock"], False)
 
     def test_daily_expenses_are_not_counted_twice(self):
-        from expenses.models import Expense, ExpenseCategory
-        for category, text, amount in (("Others", "Canteen milk", "10"), ("Others", "Tea", "20"), ("Spares", "Belt", "30"), ("Doubling", "Bill", "40"), ("Others", "EB bill", "50")):
-            Expense.objects.create(unit=self.units[1], date=self.day, category=ExpenseCategory.objects.get(name=category, active=True), description=text,
-                                   amount=D(amount), payee="P", status="POSTED", doc_no=text)
+        for category, text, amount in (("Others", "Canteen milk", "10"), ("Others", "Tea", "20"), ("Spares", "Belt", "30"), ("Doubling", "Bill", "40"),
+                                       ("Others", "EB bill", "50"), ("Conversion", "Sun", "60"), ("Others", "Mill staff salary", "70"), ("Others", "Worker salary", "80")):
+            self.spend(text, amount, category)
+        self.spend("Staff salary not approved", "1000", status="DRAFT")
         w = self.figures()["whole"]
         lines = {(s["key"], x["head"]): x["amount"] for s in w["expenses"] for x in s["lines"]}
-        self.assertEqual((lines["unit2", "Canteen"], lines["general", "Daily expenses – Others"], lines["general", "Machinery spares"], w["left_out"]), (10, 20, 30, 90))
+        self.assertEqual((lines["unit2", "Canteen"], lines["general", "Daily expenses – Others"], lines["general", "Machinery spares"], w["left_out"]), (10, 100020, 30, 150))
+        self.assertEqual((lines["unit2", "Staff"], lines["unit2", "Worker expenses"], lines["unit13", "Worker expenses"]), (70, 80, 1000000))
 
     def test_wrong_entries_are_refused(self):
         from costing.models import ProfitLossEntry
@@ -1735,6 +1759,7 @@ class ProfitLossTests(TestCase):
         self.figures()
         self.enter(("conv_other", "Sun", "Transportation – 42s(P)", "", "", "50"), ("conv_other", "Sun", "Price-list rate – 42s(P)", "", "236", ""))
         f = self.figures()
+        self.assertNotIn("Conversion charges", [x["head"] for s in f["whole"]["expenses"] for x in s["lines"]])
         sun = next(c for c in f["conversions"] if c["name"] == "Sun")
         self.assertEqual((sun["cost"], sun["sales"], sun["before_stock"]), (D("215642.10"), D("192060"), D("-23582.10")))
         self.assertEqual(f["unmatched"], ["2/60(P)"])

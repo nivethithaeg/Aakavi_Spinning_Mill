@@ -11,6 +11,8 @@ Conversion  a conversion unit has stock of its own: a count with (P), such as 42
             doubling go to the conversion unit that gave yarn of that count, by the kgs received when there are several.
 Count       staff, workers, power, canteen and overhead of a unit are shared by kgs x count: a finer count takes more
             spindle hours and power a kg.
+Expenses    staff, workers, canteen and overhead are the posted Daily expenses of the unit. Nothing is taken from the
+            Conversion cost page, and the charges of conversion units are only in the card of the conversion unit.
 Power       provisional = EB units x the power rate; final once the EB bill of the unit is entered.
 
 A figure that cannot be worked out is None, never 0, and is listed in `missing`.
@@ -32,7 +34,7 @@ from purchase.models import PurchaseCategory, PurchaseOrder
 from sales.models import SalesRecord
 from spinning.models import YarnCount
 
-from .models import CostAmount, ProfitLossEntry, ProfitLossLock
+from .models import ProfitLossEntry, ProfitLossLock
 from .per_kg import RATE_KEY, ZERO, Book, _average, _div, head_part
 
 STOCK = ["PSF", "PSF – Process", "PSF – Bag – Single", "PSF – Bag – Double", "PSF – DOB"]
@@ -60,7 +62,7 @@ EXPENSES = {
     "unit13": ("Unit 1 & 3 expenses", [STAFF, WORKERS, CANTEEN, "Van expenses", "PF & ESI", "Commission"]),
     "unit2": ("Unit 2 expenses", [STAFF, WORKERS, "Van rent", CANTEEN, "PF & ESI", "Commission"]),
     "general": ("General expenses", GENERAL),
-    "jobwork": ("Doubling and conversion charges", ["Doubling charges", "Conversion charges"]),
+    "jobwork": ("Doubling charges", ["Doubling charges"]),
     "bank": ("Bank charges + interest", ["Bank charges", "Bank interest", "Bank interest (TL & HP)", "Outside interest"]),
 }
 INCOME = {
@@ -170,34 +172,18 @@ class Month:
         self.made = defaultdict(list)
         for row in self.book.made:
             self.made[row[1]].append(row)
-        # the cost heads of the Conversion cost page, per unit
-        self.costs, self.cost_days = defaultdict(lambda: ZERO), defaultdict(set)
-        for day, unit, head, amount in CostAmount.objects.filter(sheet__date__gte=self.first, sheet__date__lte=self.last).order_by() \
-                .values_list("sheet__date", "sheet__unit_id", "head_id", "amount"):
-            part = self._part(head)
-            if part and amount:
-                self.costs[unit, part] += amount
-                self.cost_days[unit, "labour" if part in (STAFF, WORKERS) else part].add(day)
+        self._expenses()
         self.sales = list(SalesRecord.objects.filter(**between).order_by().only("count", "kgs", "basic_amount", "category_id"))
         self.doubled = list(DoublingRecord.objects.filter(**between).order_by().only("count", "received_count", "received_kgs", "payment"))
         self.converted = list(ConversionRecord.objects.filter(date__lte=self.last).order_by("date", "id")
                               .only("date", "name", "count", "issued_kgs", "received_kgs", "wastage_kgs", "payment"))
-
-    @staticmethod
-    def _part(head):
-        if re.search(r"canteen|food|mess\b", head or "", re.I):
-            return CANTEEN
-        part = head_part(head)
-        if part == "labour":
-            return WORKERS if re.search(r"labou?r|worker|wage", head, re.I) else STAFF
-        return part         # power, overhead or None
 
     # ---------------------------------------------------------------- power
     def power(self, code):
         """The electricity of a unit: provisional (units x rate) and final (the bill)."""
         read = {d: u for (d, c), u in self.book.meter.items() if c == code}
         used, rate = _sum(read.values()), self.book.settings[RATE_KEY]
-        estimate = used * rate if used is not None and rate else self.costs.get((code, "power"))
+        estimate = used * rate if used is not None and rate else None
         bill = self.typed.get("bill", code)
         final = bill.amount if bill else None
         billed = final is not None
@@ -215,23 +201,41 @@ class Month:
         return total
 
     # ---------------------------------------------------------------- the whole mill
+    @staticmethod
+    def _salary(group, category, text):
+        """Staff or Worker expenses when the daily expense is a salary, else None. The description decides before the category."""
+        if group != "LABOUR" and head_part(category) != "labour" and not re.search(r"\bsalar|\bwages?\b", text, re.I):
+            return None
+        for name in (text, category):
+            if re.search(r"labou?r|worker|\bwages?\b", name, re.I):
+                return WORKERS
+            if re.search(r"staff|salar", name, re.I):
+                return STAFF
+        return WORKERS      # overtime, advance
+
     def _expenses(self):
-        """Daily expenses by line. The description names the head, else the line is the category."""
-        found, left_out = defaultdict(lambda: ZERO), ZERO
+        """Daily expenses by line of the whole mill (`spent`) and by unit (`costs`). The description names the head, else the
+        line is the category. `left_out`: the cost is on another line, or is of conversion."""
+        self.spent, self.costs, self.left_out = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), ZERO
         heads = {k: sorted(EXPENSES[k][1], key=len, reverse=True) for k in ("unit13", "unit2", "general")}
         for unit, group, category, text, amount in (
                 Expense.objects.filter(status=DocStatus.POSTED, date__gte=self.first, date__lte=self.last).order_by()
                 .values_list("unit__code", "category__group", "category__name", "description", "amount")):
-            counted = category.casefold() in ("material payable", "conversion", "doubling") or group == "LABOUR" \
-                or head_part(category) != "overhead" or re.search(r"\bsalar|\bwages\b|\beb\b|electricity bill", text or "", re.I)
-            if counted:
-                left_out += amount
+            text, own = text or "", "unit2" if unit == "U2" else "unit13"
+            salary = None if category.casefold() in ("material payable", "conversion", "doubling") else self._salary(group, category, text)
+            if salary:
+                self.spent[own, salary] += amount
+                self.costs[unit, salary] += amount
                 continue
-            text = (text or "").casefold()
-            where = next(((k, h) for k in ("unit2" if unit == "U2" else "unit13", "general") for h in heads[k]
-                          if h.casefold() in text), None)
-            found[where or ("general", "Machinery spares" if category == "Spares" else f"Daily expenses – {category}")] += amount
-        return found, left_out
+            if category.casefold() in ("material payable", "conversion", "doubling") or head_part(category) != "overhead" \
+                    or re.search(r"\beb\b|electricity bill", text, re.I):
+                self.left_out += amount
+                continue
+            key, head = next(((k, h) for k in (own, "general") for h in heads[k] if h.casefold() in text.casefold()),
+                             ("general", "Machinery spares" if category == "Spares" else f"Daily expenses – {category}"))
+            self.spent[key, head] += amount
+            if head != "Packing materials":         # a unit has its packing by the bags
+                self.costs[unit, head if head in (STAFF, WORKERS, CANTEEN) else "overhead"] += amount
 
     def _lines(self, key, auto=None, extra=()):
         """The lines of a section: the heads always shown, the worked-out ones, then the heads typed in besides."""
@@ -252,13 +256,12 @@ class Month:
     def whole(self):
         made, total = {c: self.kgs(c) for c in self.units}, self.kgs(*self.units)
         between = {"date__gte": self.first, "date__lte": self.last}
-        spent, left_out = self._expenses()
         # bought in the month, without GST
         bought = defaultdict(lambda: [ZERO, ZERO])
         for category, qty, rate in PurchaseOrder.objects.filter(**between).order_by().values_list("category_id", "quantity", "rate"):
             bought[category][0] += qty
             bought[category][1] += qty * rate
-        general = {h: {"amount": v} for (k, h), v in spent.items() if k == "general"}
+        general = {h: {"amount": v} for (k, h), v in self.spent.items() if k == "general"}
         for category, (_, amount) in bought.items():
             if category == PurchaseCategory.PACKAGING:
                 head = "Packing materials"
@@ -274,13 +277,8 @@ class Month:
             return {"amount": p["amount"], "note": "" if p["amount"] is None else "EB bill" if p["amount"] == p["final"]
                     else "provisional: EB units × estimated rate"}
 
-        def wages(key, codes):
-            out = {h: {"amount": v} for (k, h), v in spent.items() if k == key}
-            for head in (STAFF, WORKERS):
-                amount = _sum(self.costs.get((c, head)) for c in codes)
-                if amount is not None:
-                    out[head] = {"amount": amount + out.get(head, {}).get("amount", ZERO), "note": "Conversion cost page"}
-            return out
+        def daily(key):
+            return {h: {"amount": v, "note": "Daily expenses"} for (k, h), v in self.spent.items() if k == key}
 
         ones = [c for c in self.units if c != "U2"]
 
@@ -288,22 +286,21 @@ class Month:
             number = self.standard["service"].get(code)
             return f"{EB} – Unit {unit_no(code)}" + (f" ({number})" if number else "")
         one_three, two = sum((made[c] for c in ones), ZERO), made.get("U2", ZERO)
-        unit2 = wages("unit2", ["U2"])
+        unit2 = daily("unit2")
         if "U2" in power:
             unit2[EB] = eb("U2")
         bales = bought.get(BALE_CATEGORY)
-        doubling, conversion = _sum(d.payment for d in self.doubled if d.payment), \
-            _sum(c.payment for c in self.converted if c.date >= self.first and c.payment)
+        doubling = _sum(d.payment for d in self.doubled if d.payment)
         expenses = [
             section("opening", self._stock("opening", STOCK)),
             section("purchase", self._lines("purchase", {PURCHASE: {"kgs": bales[0], "amount": bales[1]}} if bales else None)),
             section("eb", self._lines("eb", {eb_name(c): eb(c) for c in ones}, [eb_name(c) for c in ones])
                     + [line(h, e) for h, e in self.typed.of("adjust").items()],
                     {None: one_three, **{eb_name(c): made[c] for c in ones}}, "the production of the unit, others on Unit 1 & 3"),
-            section("unit13", self._lines("unit13", wages("unit13", ones)), one_three, "Unit 1 & 3 production"),
+            section("unit13", self._lines("unit13", daily("unit13")), one_three, "Unit 1 & 3 production"),
             section("unit2", self._lines("unit2", unit2), two, "Unit 2 production"),
             section("general", self._lines("general", general), total, "total production"),
-            section("jobwork", self._lines("jobwork", {"Doubling charges": {"amount": doubling}, "Conversion charges": {"amount": conversion}})),
+            section("jobwork", self._lines("jobwork", {"Doubling charges": {"amount": doubling}})),
             section("bank", self._lines("bank")),
         ]
         yarn = [s for s in self.sales if not is_wastage_sale(s)]
@@ -336,7 +333,7 @@ class Month:
             "with_stock": with_stock, "kgs": total, "per_kg": _div(earned - spent_total, total), "made": [(unit_no(c), made[c]) for c in self.units],
             "opening": expenses[0]["total"], "closing": income[0]["total"], "stock_change": income[0]["total"] - expenses[0]["total"], "stock_fall": expenses[0]["total"] - income[0]["total"],
             "sales": income[1]["total"], "sales_line": income[1]["lines"][0], "waste": income[1]["lines"][1]["amount"], "missing": missing,
-            "final": bool(busy) and all(power[c]["billed"] for c in busy), "left_out": left_out,
+            "final": bool(busy) and all(power[c]["billed"] for c in busy), "left_out": self.left_out,
             "power": {"provisional": _sum(p["provisional"] for p in power.values()), "final": _sum(p["final"] for p in power.values()),
                       "variance": _sum(p["variance"] for p in power.values())},
         }
@@ -403,13 +400,11 @@ class Month:
         days = {r[0] for r in rows if r[3]}
         gaps = []           # days with production but without the figure: the cost is higher than shown
         if not power["billed"] and power["amount"] is not None:
-            gaps.append(("electricity", len(days - {d for d, c in self.book.meter if c == code} - self.cost_days.get((code, "power"), set()))))
-        if pool[STAFF] is not None or pool[WORKERS] is not None:
-            gaps.append(("staff and worker salary", len(days - self.cost_days.get((code, "labour"), set()))))
+            gaps.append(("electricity", len(days - {d for d, c in self.book.meter if c == code})))
         heads = [("Fibre", total("fibre"), "Processing kgs × average bale rate, wastage included"),
                  ("Electricity", pool["power"], self._power_note(power, kgs, solar)),
-                 ("Staff", pool[STAFF], "Conversion cost page"), ("Workers", pool[WORKERS], "Conversion cost page"),
-                 ("Canteen / food", pool[CANTEEN], "Conversion cost page"), ("Overhead", pool["overhead"], "Other heads of the Conversion cost page"),
+                 ("Staff", pool[STAFF], "Daily expenses"), ("Workers", pool[WORKERS], "Daily expenses"),
+                 ("Canteen / food", pool[CANTEEN], "Daily expenses"), ("Overhead", pool["overhead"], "Other Daily expenses of the unit"),
                  ("Packing", total("packing"), "Bags × cones, cone covers and sack" if self.bag is not None else "Standard rate a kg"),
                  ("Doubling charges", total("doubling") or None, "Job charge of the count, else standard rate × count")]
         value, cost = total("value"), sum((v for _, v, _ in heads if v is not None), ZERO)
