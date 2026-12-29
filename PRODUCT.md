@@ -24,7 +24,7 @@ Built around this mill's own workflow and terms (counts like 2/40, bales, cones,
 
 ## Capabilities and Constraints
 - UI work must not change any functionality: same URLs, forms, field names, IDs, JS hooks, and test expectations (Django test suite in core/tests.py checks some markup, e.g. dashboard tile/card links).
-- Some modules are switched off and show "not set up yet" pages (Quality, Maintenance, HR, Reports index for now).
+- Some modules are switched off and show "not set up yet" pages (Data import for now).
 - Dense data tables with many columns (up to ~12) must stay readable on desktop and scroll on phones.
 
 ## Brand Commitments

@@ -6,7 +6,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.forms import modelform_factory
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,7 +27,7 @@ from sales.models import SalesCategory, SalesRecord
 
 from .models import CashTransfer, CurrentBalance, ExpenseCategory, PartyName, PaymentReceipt
 from .settlement import OTHER, PAYMENT, RECEIPT, balances, known_names, payable_roles, role_of
-from purchase.models import PurchaseOrder
+from purchase.models import PurchaseCategory, PurchaseOrder
 
 ZERO = Decimal("0")
 
@@ -69,6 +69,26 @@ def _summary(label, total, groups, bills):
     return [(label, total, f"{groups} part{'y' if groups == 1 else 'ies'} · {bills} bill{'' if bills == 1 else 's'}")]
 
 
+TABLE_LOOK = {"Material payable": ("bi-box-seam", "amber"), "Packaging material": ("bi-bag", "teal"), "Conversion": ("bi-arrow-repeat", "blue"),
+              "Doubling": ("bi-arrow-left-right", "violet"), "Spares": ("bi-tools", "red"), "Others": ("bi-three-dots", "indigo"),
+              "Payment / Receipt": ("bi-cash-stack", "teal"), PurchaseCategory.SINGLE_YARN: ("bi-record-circle", "indigo"),
+              PurchaseCategory.DOUBLE_YARN: ("bi-vinyl", "violet")}      # title of a table -> its icon and colour
+
+
+def _cards(data, bills, as_of):
+    """The cards above the table: the summary and, for a list of open `bills` [(date, balance)], how old they are, with
+    the days of the Due days filter."""
+    looks = [("indigo", "bi-wallet2"), ("teal", "bi-receipt")]
+    cards = [dict(label=label, value=value, sub=sub, tone=tone, icon=icon) for (label, value, sub), (tone, icon) in zip(data["summary"], looks)]
+    if bills is None:
+        return cards
+    for label, tone, icon, low, high in (("Up to 15 days", "teal", "bi-check-circle", None, 15), ("16 to 30 days", "amber", "bi-clock", 15, 30),
+                                         ("Above 30 days", "red", "bi-exclamation-triangle", 30, None)):
+        found = [left for day, left in bills if (low is None or (as_of - day).days > low) and (high is None or (as_of - day).days <= high)]
+        cards.append(dict(label=f"{label} (Rs)", value=sum(found, ZERO), sub=f"{len(found)} bill{'' if len(found) == 1 else 's'}", tone=tone, icon=icon))
+    return cards
+
+
 def _with_sections(data, rows, heading):
     """`rows` with a heading row put before the rows that start a section (data["sections"]: [(row index, label)])."""
     out, starts = [], dict(data.get("sections") or ())
@@ -79,8 +99,9 @@ def _with_sections(data, rows, heading):
     return out
 
 
-def _render(request, title, as_of, data, keep=None, filters=None, subtitle=None):
-    """`filters`: the date inputs of the page (default: As of); `subtitle`: the period shown under the title."""
+def _render(request, title, as_of, data, keep=None, filters=None, subtitle=None, bills=None):
+    """`filters`: the date inputs of the page (default: As of); `subtitle`: the period shown under the title;
+    `bills`: the open bills of the list, for the cards."""
     subtitle = subtitle or f"As of {as_of:%d-%m-%Y}"
     if request.GET.get("export"):
         rows = _with_sections(data, data["rows"], lambda label: [label] + [""] * (len(data["columns"]) - 1))
@@ -98,7 +119,10 @@ def _render(request, title, as_of, data, keep=None, filters=None, subtitle=None)
     rows = _with_sections(data, [(cls, [(v, links.get(k, "")) for k, v in enumerate(row)])
                                  for row, links, cls in zip(data["rows"], data["cell_links"], data["row_classes"])],
                           lambda label: ("section", [(label, "")]))
+    for t in data.get("tables") or ():
+        t["icon"], t["tone"] = TABLE_LOOK.get(t["title"], ("bi-list-ul", "blue"))
     return render(request, "reports/report.html", {
+        "cards": _cards(data, bills, as_of),
         "title": title, "subtitle": subtitle, "data": data, "head_top": top, "head_sub": sub,
         "table_rows": rows, "filters": [*(filters or [dict(name="as_of", label="As of", type="date", value=as_of.isoformat())]),
                                         *(dict(name=k, label="", type="hidden", value=v) for k, v in (keep or {}).items())],
@@ -153,7 +177,8 @@ def receivable(request):
               "A payment above the party's bills, or to a new name, is shown here as an excess. "
               "Balance = running total for each customer, so the last row is the customer's total due. A bill leaves this "
               "list when it is fully received or marked as paid. Click a name for all its entries from the first one."),
-        filters=[name_field, category_field, due_field, dict(name="as_of", label="As of", type="date", value=as_of.isoformat())])
+        filters=[name_field, category_field, due_field, dict(name="as_of", label="As of", type="date", value=as_of.isoformat())],
+        bills=[(b.date, b.balance) for found in groups.values() for b in found])
 
 
 def _party_entries(request, key, as_of):
@@ -311,7 +336,8 @@ def payable(request):
                                   options=[(r, r) for r in ROLES]), due_field,
                  dict(name="date_from", label="From", type="date", value=date_from.isoformat() if date_from else ""),
                  dict(name="date_to", label="To", type="date", value=as_of.isoformat())],
-        subtitle=f"From {date_from:%d-%m-%Y} to {as_of:%d-%m-%Y}" if date_from else f"Up to {as_of:%d-%m-%Y}")
+        subtitle=f"From {date_from:%d-%m-%Y} to {as_of:%d-%m-%Y}" if date_from else f"Up to {as_of:%d-%m-%Y}",
+        bills=[(f[4].date, f[4].balance) for f in found])
 
 
 def payable_party(request):
@@ -431,7 +457,14 @@ def balance_breakdown(saved):
             ("Sales Records - Paid", "+", sales), ("Payments", "-", payments), ("Daily expenses - Paid", "-", expenses)]
     total = [e + r + s - p - x for e, r, s, p, x in zip(entered, receipts, sales, payments, expenses)]
     no_mode = SalesRecord.objects.filter(payment_terms_status=SalesRecord.PAID, mode="", date__gte=since).count()
-    return {"since": since, "rows": rows, "total": total, "sales_without_mode": no_mode}
+    inflow = [r + s for r, s in zip(receipts, sales)]
+    outflow = [p + x for p, x in zip(payments, expenses)]
+    mix = None      # share of Bank and of Cash in the balance, for the bar; no share to show when one is below zero
+    if min(total) >= 0 and sum(total) > 0:
+        bank = round(total[0] * 100 / sum(total), 1)
+        mix = [bank, 100 - bank]
+    return {"since": since, "rows": rows, "total": total, "inflow": inflow, "outflow": outflow, "mix": mix,
+            "sales_without_mode": no_mode}
 
 
 def current_balance(request, transfer_form=None):
@@ -523,10 +556,18 @@ def payment_list(request):
                         o.amount if o.entry_type == PAYMENT else ""] for o in by_name(qs, "name", oldest_first=bool(g.get("name")))[:20000]])
     params = g.copy()
     params.pop("page", None)
+    totals = qs.aggregate(receipt=Sum("amount", filter=Q(entry_type=RECEIPT)), payment=Sum("amount", filter=Q(entry_type=PAYMENT)),
+                          receipts=Count("id", filter=Q(entry_type=RECEIPT)), payments=Count("id", filter=Q(entry_type=PAYMENT)))
+    received, paid = totals["receipt"] or ZERO, totals["payment"] or ZERO
+
+    def entries(n):
+        return f"{n} entr{'y' if n == 1 else 'ies'}"
     return render(request, "expenses/payment_list.html", {
         "title": "Payment / Receipt", "page": grouped_page(qs, "name", g.get("page"), oldest_first=bool(g.get("name"))), "query": params.urlencode(),
-        "totals": qs.aggregate(receipt=Sum("amount", filter=Q(entry_type=RECEIPT)),
-                               payment=Sum("amount", filter=Q(entry_type=PAYMENT))),
+        "totals": totals, "cards": [
+            dict(label="Received (Rs)", value=received, sub=entries(totals["receipts"]), tone="teal", icon="bi-arrow-down-left"),
+            dict(label="Paid (Rs)", value=paid, sub=entries(totals["payments"]), tone="red", icon="bi-arrow-up-right"),
+            dict(label="Received less paid (Rs)", value=received - paid, sub="of the entries listed", tone="indigo", icon="bi-wallet2")],
         "modes": [PaymentReceipt.BANK, PaymentReceipt.CASH], "types": [RECEIPT, PAYMENT],
         "can_edit": has_perm(request.user, "accounts", "edit"), "can_delete": full_control(request.user),
     })

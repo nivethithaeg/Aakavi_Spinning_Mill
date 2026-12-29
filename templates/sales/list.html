@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% load erp %}
 {% block content %}
-<div class="page-head"><h1>{{ title }}</h1>
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}</div></div>
   <div class="d-flex gap-1 no-print">
     {% if can_edit %}<a href="{% url 'sales_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
     {% include "core/_export.html" %}
   </div></div>
-<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+<form class="card card-body filters log-filters acc-filters no-print" method="get"><div class="row g-2 align-items-end">
   {% include "core/_name_filter.html" with label="Name" %}
   <div class="col-auto"><label class="form-label small mb-0" for="f_q">Search</label><input id="f_q" name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="Name, invoice no., phone, count"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
@@ -15,28 +15,32 @@
   <div class="col-auto"><label class="form-label small mb-0" for="f_cat">Category</label><select id="f_cat" name="category" class="form-select form-select-sm"><option value="">All</option>{% for c in categories %}<option {% if request.GET.category == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_pay">Payment</label><select id="f_pay" name="payment" class="form-select form-select-sm"><option value="">All</option><option {% if request.GET.payment == 'Paid' %}selected{% endif %}>Paid</option><option {% if request.GET.payment == 'Unpaid' %}selected{% endif %}>Unpaid</option></select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_mode">Mode</label><select id="f_mode" name="mode" class="form-select form-select-sm"><option value="">All</option>{% for m in modes %}<option {% if request.GET.mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
-  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+  <div class="col-auto"><button class="btn btn-sm log-go">Filter</button> <a href="?" class="btn btn-sm log-clear">Clear</a></div>
 </div></form>
 {% include "core/_name_chosen.html" %}
 {% if charts.units %}
-<div class="card mb-2">
-  <div class="card-header">Kgs sold per {{ charts.daily|yesno:"day,month" }}</div>
-  <div class="card-body py-2">
-    <div class="unit-legend">{% for c in charts.units %}<span><i class="u{{ c.slot }}"></i>Unit {{ c.no }} <b>{{ c.kgs|num }} kg</b> · ₹{{ c.amount|num:2 }}</span>{% endfor %}</div>
-    {% if charts.entries %}<div class="chart" id="salesChart"></div>{% else %}<div class="text-center text-muted small py-5">No sales.</div>{% endif %}
+<div class="card reg-card toned tone-card mb-3" style="--m:var(--c-indigo)">
+  <div class="reg-head"><div><h2>Kgs sold per {{ charts.daily|yesno:"day,month" }}</h2><div class="card-sub">Each unit side by side. Sales without a unit are not counted here.</div></div>
+    <div class="sold-total ms-auto"><b>{{ charts.kgs|num }} kg</b><span>₹{{ charts.amount|num:2 }}</span></div></div>
+  <div class="sold-body">
+    <div class="sold-units">{% for c in charts.units %}<div class="sold-unit" style="--u:var(--u{{ c.slot }})"><div class="sold-name"><span><i class="u{{ c.slot }}"></i>Unit {{ c.no }}</span><span>{% if charts.kgs %}{% widthratio c.kgs charts.kgs 100 %}%{% endif %}</span></div>
+      <div class="sold-fig"><b>{{ c.kgs|num }} <small>kg</small></b><span>₹{{ c.amount|num:2 }}</span></div>
+      <div class="sold-bar" aria-hidden="true"><i style="width:{% if charts.kgs %}{% widthratio c.kgs charts.kgs 100 %}{% else %}0{% endif %}%"></i></div></div>{% endfor %}</div>
+    {% if charts.entries %}<div class="chart" id="salesChart"{% if not charts.daily and not request.GET.date_from %} data-trim{% endif %}></div>{% else %}<div class="text-center text-muted small py-5">No sales.</div>{% endif %}
   </div>
 </div>
 {% endif %}
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
-  <thead><tr><th class="num">S.No</th><th>Name</th><th>Invoice Date</th><th>Unit</th><th>Invoice Number</th><th>Phone Number</th><th>Count</th><th class="num">Kgs</th><th class="num">Bags</th><th class="num">Rate</th><th class="num">Basic Amount</th><th class="num">CGST %</th><th class="num">SGST %</th><th class="num">Total Amount</th><th>Category</th><th>Mode</th><th>Payment</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td>{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.unit_no }}</td><td>{{ o.invoice }}</td><td>{{ o.phone_number }}</td><td>{{ o.count }}</td><td class="num">{{ o.kgs|num }}</td><td class="num">{{ o.bags|num:0 }}</td><td class="num">{{ o.rate|num:2 }}</td><td class="num">{{ o.basic_amount|num:2 }}</td><td class="num">{{ o.cgst_percent|num }}%</td><td class="num">{{ o.sgst_percent|num }}%</td><td class="num fw-semibold">{{ o.total_amount|num:2 }}</td><td>{{ o.category_id }}</td><td>{{ o.mode_label }}</td>
+<div class="card acc-card reg-card toned" style="--m:var(--c-indigo)"><div class="reg-head"><h2>Sales register</h2><span class="cb-pill">{{ page.paginator.count }} sale{{ page.paginator.count|pluralize }}</span></div>
+  <div class="table-responsive table-scroll" tabindex="0" role="region" aria-label="Sales register, scrolls sideways"><table class="table table-hover align-middle list-table acc-table reg-table jw-table">
+  <thead><tr><th class="num">S.No</th><th class="gl">Name</th><th class="gl">Invoice Date</th><th>Unit</th><th>Invoice Number</th><th>Phone Number</th><th>Count</th><th class="num gl">Kgs</th><th class="num">Bags</th><th class="num">Rate</th><th class="num">Basic Amount</th><th class="num">CGST %</th><th class="num">SGST %</th><th class="num">Total Amount</th><th class="gl">Category</th><th>Mode</th><th>Payment</th>{% if can_edit %}<th class="text-end no-print gl">Actions</th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr class="{% if o.group_first %}group-first{% else %}group-more{% endif %}"><td class="num">{% if o.group_first %}{{ o.group_no }}{% endif %}</td><td class="c-name gl">{% if o.group_first %}{% include "core/_name_link.html" with name=o.name %}{% endif %}</td><td class="mono gl">{{ o.date|num }}</td><td>{% if o.unit_no %}<span class="unit-pill u-{{ o.unit_no }}">Unit {{ o.unit_no }}</span>{% endif %}</td><td class="mono">{{ o.invoice }}</td><td class="mono">{{ o.phone_number }}</td><td class="c-count">{{ o.count }}</td><td class="num gl">{{ o.kgs|num }}</td><td class="num">{{ o.bags|num:0 }}</td><td class="num">{{ o.rate|num:2 }}</td><td class="num">{{ o.basic_amount|num:2 }}</td><td class="num">{{ o.cgst_percent|num }}%</td><td class="num">{{ o.sgst_percent|num }}%</td><td class="num fw-semibold">{{ o.total_amount|num:2 }}</td><td class="gl">{{ o.category_id }}</td><td>{{ o.mode_label }}</td>
     <td>{% if o.payment_terms_status == 'Paid' %}<span class="badge bg-success">Paid</span>{% else %}<span class="badge bg-danger">Unpaid</span>{% endif %}</td>
-    {% if can_edit %}<td class="text-nowrap no-print">
+    {% if can_edit %}<td class="text-nowrap text-end no-print gl">
       <a href="{% url 'sales_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if o.payment_terms_status != 'Paid' %}<form method="post" action="{% url 'sales_paid' o.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-success py-0">Mark paid</button></form>{% endif %}
       {% if can_delete %}<form method="post" action="{% url 'sales_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="18" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
-  {% if page.object_list %}<tr class="total"><td colspan="7">Total ({{ page.paginator.count }} records)</td><td class="num">{{ totals.kgs|num }}</td><td class="num">{{ totals.bags|default:0|num:0 }}</td><td></td><td class="num">{{ totals.basic|num:2 }}</td><td></td><td></td><td class="num">{{ totals.total|num:2 }}</td><td colspan="4"></td></tr>{% endif %}
+  {% if page.object_list %}<tr class="total"><td></td><td>Total ({{ page.paginator.count }})</td><td colspan="5"></td><td class="num">{{ totals.kgs|num }}</td><td class="num">{{ totals.bags|default:0|num:0 }}</td><td></td><td class="num">{{ totals.basic|num:2 }}</td><td></td><td></td><td class="num">{{ totals.total|num:2 }}</td><td colspan="4"></td></tr>{% endif %}
   </tbody></table></div>
   {% if page.paginator.num_pages > 1 %}<div class="card-footer d-flex justify-content-between small no-print"><span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span><span>{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span></div>{% endif %}
 </div>
@@ -46,10 +50,16 @@
 <script>
 (function () {
   var units = JSON.parse(document.getElementById("salesData").textContent), el = document.getElementById("salesChart");
+  if ("trim" in el.dataset) {      // the empty months before the first sale are left out; at least 6 months stay
+    var months = units[0].points.length, start = months;
+    units.forEach(function (u) { u.points.forEach(function (p, i) { if (p[1]) start = Math.min(start, i); }); });
+    start = Math.max(0, Math.min(start, months - 6));
+    units.forEach(function (u) { u.points = u.points.slice(start); });
+  }
   function draw() {
     ERPChart.groups(el, units[0].points.map(function (p) { return p[0]; }), units.map(function (u) {
       return {name: "Unit " + u.no, slot: u.slot, values: u.points.map(function (p) { return p[1]; })};
-    }), {unit: "kg", label: "Kgs sold of each unit"});
+    }), {unit: "kg", label: "Kgs sold of each unit", values: true});
   }
   var width = el.clientWidth;
   draw();

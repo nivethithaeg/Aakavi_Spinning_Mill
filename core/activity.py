@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.db import DatabaseError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -151,15 +151,16 @@ def activity_log(request):
         "user", "user__profile")
     if g.get("user"):
         qs = qs.filter(user_id=g["user"]) if g["user"].isdigit() else qs
+    if g.get("q"):
+        q = g["q"].strip()
+        qs = qs.filter(Q(object_repr__icontains=q) | Q(note__icontains=q) | Q(model__icontains=q)
+                       | Q(user__username__icontains=q) | Q(user__first_name__icontains=q))
+    every = qs      # with every filter except the action, for the counts of the Quick view
     group = g.get("action", "")
     if group in GROUPS:
         qs = qs.filter(action__in=GROUPS[group])
     elif group == "other":
         qs = qs.exclude(action__in=[a for codes in GROUPS.values() for a in codes])
-    if g.get("q"):
-        q = g["q"].strip()
-        qs = qs.filter(Q(object_repr__icontains=q) | Q(note__icontains=q) | Q(model__icontains=q)
-                       | Q(user__username__icontains=q) | Q(user__first_name__icontains=q))
 
     can_restore = full_control(request.user)
 
@@ -185,7 +186,19 @@ def activity_log(request):
     page.object_list = [row(e) for e in page.object_list]
     params = g.copy()
     params.pop("page", None)
+    group_of = {code: name for name, codes in GROUPS.items() for code in codes}
+    counts = dict.fromkeys([""] + [name for name, _ in GROUP_LABELS], 0)
+    for action, n in every.order_by().values_list("action").annotate(Count("pk")):
+        counts[""] += n
+        counts[group_of.get(action, "other")] += n
+    chosen = group if group in counts else ""
+    quick = []
+    for name, label in [("", "All events"), *GROUP_LABELS]:
+        if counts[name] or name in ("", chosen):
+            link = params.copy()
+            link["action"] = name
+            quick.append((label, counts[name], link.urlencode(), name == chosen))
     users = get_user_model().objects.filter(pk__in=AuditLog.objects.exclude(user=None).values("user")).order_by("username")
     return render(request, "core/activity_log.html", {
         "title": "Activity log", "page": page, "query": params.urlencode(), "period": period,
-        "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "users": users, "groups": GROUP_LABELS})
+        "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "users": users, "groups": GROUP_LABELS, "quick": quick})

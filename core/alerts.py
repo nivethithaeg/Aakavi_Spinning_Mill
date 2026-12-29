@@ -1,6 +1,10 @@
 """Bell icon and Alerts page. Alerts are worked out live, so they go away once the entry is corrected."""
+import re
+from collections import Counter
+
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,9 +22,9 @@ from .stock import BALE, KINDS, shortages
 NORMS = [("doubling", "Doubling Wastage", DOUBLING_NORM), ("conversion", "Conversion Wastage", CONVERSION_NORM)]
 
 
-def alerts_for(user):
+def alerts_for(user, fresh=False):
     """The alerts of the user, kept until an entry changes (core.cached): the bell asks for them on every page."""
-    return cached("alerts", user.pk, lambda: _alerts(user))
+    return cached("alerts", user.pk, lambda: _alerts(user), fresh)
 
 
 def _alerts(user):
@@ -43,6 +47,20 @@ def _alerts(user):
     return found
 
 
+def alert_unit(area, message):
+    """The unit an alert is about: "2". None for doubling and conversion wastage, which are worked out for a party."""
+    if area not in ("Production wastage", "Stock below zero"):
+        return None
+    found = re.search(r"\bunit ([^\s,:]+)", message, re.I)
+    return found.group(1) if found else None
+
+
+def alert_row(severity, area, message, url):
+    """An alert as a row of the Alerts page."""
+    return {"severity": severity, "area": area, "message": message, "url": url, "unit": alert_unit(area, message),
+            "stock": area == "Stock below zero"}
+
+
 @login_required
 def alerts_menu(request):
     return render(request, "reports/_alerts_menu.html", {"alerts": alerts_for(request.user)})
@@ -50,7 +68,13 @@ def alerts_menu(request):
 
 @login_required
 def alerts_page(request):
+    if request.GET.get("recalculate"):
+        found = len(alerts_for(request.user, fresh=True))
+        messages.success(request, f"Alerts worked out again from the entries: {found or 'no'} alert{'' if found == 1 else 's'}.")
+        return redirect("alerts")
     alerts = alerts_for(request.user)
     if request.GET.get("export"):
         return export(request.GET["export"], "Alerts", ["Area", "Detail"], [[area, message] for _, area, message, _ in alerts])
-    return render(request, "reports/alerts.html", {"alerts": alerts})
+    return render(request, "reports/alerts.html", {
+        "alerts": alerts, "rows": [alert_row(*a) for a in alerts], "areas": list(Counter(a[1] for a in alerts).items()),
+        "units": sorted({unit for unit in (alert_unit(a[1], a[2]) for a in alerts) if unit})})

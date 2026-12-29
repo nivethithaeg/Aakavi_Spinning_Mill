@@ -13,8 +13,8 @@
     <div class="col-sm-6 col-lg-3"><label class="form-label small mb-0">Average count</label>
       <input value="{% if count is not None %}{{ count|num:2 }}{% else %}-{% endif %}" class="form-control form-control-sm" disabled><div class="form-text">From Production entries</div></div>
   </div></div></div>
-  <div class="card mb-3"><div class="card-header fw-semibold">Cost amounts (Rs)</div>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+  <div class="card acc-card reg-card toned mb-3" style="--m:var(--c-blue)"><div class="reg-head"><h2>Cost amounts (Rs)</h2></div>
+    <div class="table-responsive"><table class="table align-middle acc-table reg-table">
       <thead><tr><th>Cost head</th><th class="num" style="width:11rem">Amount</th><th class="num" style="width:14rem">Total Amt</th>
         <th class="num">A.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="actual">{{ actual|num }}</span> kgs</div></th>
         <th class="num">T.P (Rs/kg)<div class="small fw-normal text-muted">Amt ÷ <span data-show="target"></span> kgs</div></th></tr></thead><tbody>

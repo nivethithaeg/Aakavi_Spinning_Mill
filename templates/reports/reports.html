@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<header class="glance"><div class="glance-top"><div><h1>Reports</h1>
+  <div class="glance-sub">{{ count }} reports · open one to filter it, or download it with the icons beside it</div></div>
+  <div class="glance-export no-print">
+    <a class="btn btn-sm x-excel" href="?export=xlsx" title="This list of reports"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+    <a class="btn btn-sm x-pdf" href="?export=pdf" title="This list of reports"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+    <a class="btn btn-sm x-csv" href="?export=csv" title="This list of reports"><i class="bi bi-filetype-csv"></i> CSV</a>
+    <button type="button" class="btn btn-sm x-print" onclick="window.print()" title="Print" aria-label="Print"><i class="bi bi-printer"></i></button></div></div></header>
+<div class="rep-grid">
+{% for group, icon, tone, rows in groups %}<section class="card rep-card" style="--accent:var(--g-{{ tone }})">
+  <h2><i class="bi {{ icon }}" aria-hidden="true"></i>{{ group }}</h2>
+  <ul>{% for label, url, text in rows %}<li>
+    <a class="rep-open" href="{{ url }}"><b>{{ label }}</b><span>{{ text }}</span></a>
+    <a class="rep-file" href="{{ url }}?export=xlsx" title="Download {{ label }} as Excel" aria-label="Download {{ label }} as Excel"><i class="bi bi-file-earmark-excel"></i></a>
+    <a class="rep-file is-pdf" href="{{ url }}?export=pdf" title="Download {{ label }} as PDF" aria-label="Download {{ label }} as PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+  </li>{% endfor %}</ul>
+</section>{% endfor %}
+</div>
+{% endblock %}

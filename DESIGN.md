@@ -302,6 +302,9 @@ Rounded 12px white tiles with the tile lift shadow. Each opens with a 36px cone-
 ### Dashboard Rows
 Flat list rows in a square panel: cone dot, label (with optional muted second line), bold right-aligned figure, soft-rule dividers.
 
+### Dashboard: Mill at a glance
+Follows the sample the user supplied on 28-12-2026, and is the one page with its own look: a violet-to-blue gradient banner (title, downloads, periods and dates), filled alert cards, KPI tiles with a 4px top band, a tint of their colour, a square icon and a small graph, and 4px corners. Its colours are the `--g-*` tokens (blue, indigo, violet, amber, red, teal), with IBM Plex Mono for small secondary figures. Styles are scoped by `.glance*`, so pages that share `.kpi` and `.dash-head` keep the standard look. Every small graph shows real entries; a day without an entry is left out of the production graph, never drawn as zero.
+
 ### Login
 A 400px white card, 16px radius, centred on the floor: logo, a row of seven cone tips, Sign in title, two fields and a full-width primary button.
 

@@ -82,7 +82,8 @@ def _unit_charts(qs, date_from, date_to, unit=None):
         charts.append({"no": unit_no(u.code), "slot": slots[u.code], "points": [[b.strftime(fmt), round(float(r["kgs"]), 1) if r else None] for b, r in zip(buckets, rows)],
                        "kgs": sum(r["kgs"] for r in rows if r), "amount": sum(r["amt"] for r in rows if r),
                        "entries": sum(1 for r in rows if r)})
-    return {"daily": daily, "units": charts, "entries": sum(c["entries"] for c in charts)}
+    return {"daily": daily, "units": charts, "entries": sum(c["entries"] for c in charts),
+            "kgs": sum(c["kgs"] for c in charts), "amount": sum(c["amount"] for c in charts)}
 
 
 def sales_list(request):

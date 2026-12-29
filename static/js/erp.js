@@ -58,11 +58,11 @@ document.addEventListener("submit", function (e) {
 window.ERPChart = {
   // Bars of several series side by side in each group (a month or a day). series: [{name, slot (its colour), values}]
   groups(el, labels, series, opts) {
-    const W = el.clientWidth || 600, H = el.clientHeight || 220, m = { l: 44, r: 10, t: 10, b: 24 };
+    const W = el.clientWidth || 600, H = el.clientHeight || 220, m = { l: 44, r: 10, t: opts.values ? 20 : 10, b: 24 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b, n = labels.length, step = iw / n;
     const ticks = this.ticks(Math.max(0, ...series.flatMap(s => s.values.map(v => v || 0)))), max = ticks[ticks.length - 1] || 1;
     const y = v => m.t + ih - (v / max) * ih, gap = 2;
-    const bw = Math.max(1.5, Math.min(24, (step * .8 - gap * (series.length - 1)) / series.length));
+    const bw = Math.max(1.5, Math.min(opts.values ? 46 : 24, (step * (opts.values ? .7 : .8) - gap * (series.length - 1)) / series.length));
     const left = i => m.l + (i + .5) * step - (bw * series.length + gap * (series.length - 1)) / 2;
     const text = v => v == null ? "no sales" : `${v.toLocaleString("en-IN")} ${opts.unit || ""}`;
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img"><g class="grid">` + ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join("");
@@ -76,6 +76,7 @@ window.ERPChart = {
       if (!v) return;
       const h = Math.max(1, y(0) - y(v)), r = Math.min(4, h, bw / 2), x0 = left(i) + k * (bw + gap), y0 = y(0) - h;
       s += `<path class="bar u${one.slot}" d="M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${y(0)} Z"/>`;
+      if (opts.values && bw >= 30) s += `<text class="cap" x="${x0 + bw / 2}" y="${y0 - 5}" text-anchor="middle">${v.toLocaleString("en-IN")}</text>`;
     }));
     s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
     el.innerHTML = s + '<div class="chart-tip chart-tip-list"></div>';
@@ -101,6 +102,62 @@ window.ERPChart = {
     hit.addEventListener("pointermove", show);
     hit.addEventListener("pointerdown", show);
     hit.addEventListener("pointerleave", () => { tip.style.display = "none"; band.setAttribute("visibility", "hidden"); });
+    if (!el.dataset.drawn) { el.dataset.drawn = "1"; ERPMotion.draw(el); }
+  },
+  // The production graph of the dashboard: an area or bars, days without an entry left out, the peaks and the last entry marked.
+  // The scale of the area starts near the lowest day so that the changes show; bars always start at 0.
+  trend(el, labels, values, opts) {
+    const W = el.clientWidth || 600, H = el.clientHeight || 260, m = { l: 44, r: 12, t: 16, b: 24 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b, n = labels.length, bars = opts.kind === "bar";
+    const known = values.map((v, i) => [i, v]).filter(p => p[1] != null), only = known.map(p => p[1]);
+    let ticks = this.ticks(Math.max(0, ...only));
+    if (!bars && known.length > 1) {
+      const lo = Math.min(...only), hi = Math.max(...only);
+      let step = this.ticks(hi - lo)[1];
+      if ((hi - lo) / step < 3) step /= 2;
+      if (step && lo - step > 0) { ticks = []; for (let t = Math.floor((lo - step * .2) / step) * step; t < hi + step; t += step) ticks.push(t); }
+    }
+    const min = ticks[0], max = ticks[ticks.length - 1] || 1;
+    const x = i => bars ? m.l + (i + .5) * iw / n : m.l + (n === 1 ? iw / 2 : i * iw / (n - 1));
+    const y = v => m.t + ih - (v - min) / (max - min || 1) * ih, floor = m.t + ih;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img"><defs>`
+      + `<linearGradient id="trendLine" gradientUnits="userSpaceOnUse" x1="${m.l}" x2="${W - m.r}" y1="0" y2="0"><stop offset="0" class="g1"/><stop offset=".55" class="g2"/><stop offset="1" class="g3"/></linearGradient>`
+      + '<linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="f1"/><stop offset="1" class="f2"/></linearGradient></defs><g class="grid">';
+    s += ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join("") + '</g><g class="axis">';
+    s += ticks.map(t => `<text x="${m.l - 8}" y="${y(t) + 3}" text-anchor="end">${this.fmt(t)}</text>`).join("");
+    const every = Math.ceil(n / Math.max(2, Math.floor(iw / 70)));
+    labels.forEach((l, i) => { if ((n - 1 - i) % every === 0) s += `<text x="${x(i)}" y="${H - 5}" text-anchor="${!bars && i === n - 1 && n > 1 ? "end" : "middle"}">${l}</text>`; });
+    s += "</g>";
+    if (!known.length) s += `<text class="none" x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">No production entered on these dates</text>`;
+    else if (bars) {
+      const bw = Math.max(1.5, Math.min(22, iw / n * .7));
+      known.forEach(([i, v]) => {
+        const h = Math.max(0, floor - y(v)), r = Math.min(3, h, bw / 2), x0 = x(i) - bw / 2, y0 = floor - h;
+        s += `<path class="bar" d="M${x0},${floor} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + bw - r} Q${x0 + bw},${y0} ${x0 + bw},${y0 + r} V${floor} Z"/>`;
+      });
+    } else {
+      const d = known.map(([i, v], k) => (k ? "L" : "M") + x(i) + "," + y(v)).join(" "), last = known[known.length - 1];
+      s += `<path class="area" d="${d} L${x(last[0])},${floor} L${x(known[0][0])},${floor} Z"/><path class="line" d="${d}"/>`;
+      known.filter((p, k) => k && k < known.length - 1 && p[1] > known[k - 1][1] && p[1] >= known[k + 1][1])
+        .sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([i, v]) => { s += `<circle class="peak" r="3.5" cx="${x(i)}" cy="${y(v)}"/>`; });
+      s += `<circle class="last" r="3.5" cx="${x(last[0])}" cy="${y(last[1])}"/>`;
+    }
+    s += `<line class="xhair" y1="${m.t}" y2="${floor}" x1="-10" x2="-10" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
+    el.innerHTML = s + '<div class="chart-tip"></div>';
+    const svg = el.querySelector("svg"), tip = el.querySelector(".chart-tip"), xh = svg.querySelector(".xhair"), hit = svg.querySelector(".hit");
+    const say = i => `${labels[i]} · ${values[i] == null ? "no entry" : values[i].toLocaleString("en-IN") + " " + opts.unit}`;
+    svg.setAttribute("aria-label", `${opts.label}: ` + (known.length ? known.map(p => say(p[0])).join(", ") : "no entries"));
+    const show = ev => {
+      const px = ev.clientX - svg.getBoundingClientRect().left - m.l;
+      const i = Math.max(0, Math.min(n - 1, bars ? Math.floor(px / (iw / n)) : Math.round(px / (iw / Math.max(1, n - 1)))));
+      xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
+      tip.textContent = say(i); tip.style.display = "block";
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.max(half, Math.min(W - half, x(i))) + "px";
+      tip.style.top = Math.max(38, values[i] == null ? floor : y(values[i])) + "px";
+    };
+    hit.addEventListener("pointermove", show); hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
     if (!el.dataset.drawn) { el.dataset.drawn = "1"; ERPMotion.draw(el); }
   },
   fmt(v) {

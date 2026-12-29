@@ -1,44 +1,48 @@
 {% extends "base.html" %}{% load erp %}
 {% block content %}
-<div class="page-head"><h1>{{ title }}</h1>{% include "core/_export.html" %}</div>
-<form method="post"{% if can_enter %} data-confirm="The current balance can be entered only once and cannot be changed after saving. Save?"{% endif %}>{% csrf_token %}
-  <div class="card mb-3 bal-entry" style="max-width:560px"><div class="card-body">
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">As on {{ today|date:"d-m-Y" }} · {% if data %}Opening snapshot from {{ data.since|date:"d-m-Y" }}{% else %}Opening balance not entered yet{% endif %}</div></div>
+  {% include "core/_export.html" %}</div>
+<div class="cb-grid{% if not data %} is-new{% endif %}">
+<form method="post" class="card cb-card bal-entry"{% if can_enter %} data-confirm="The current balance can be entered only once and cannot be changed after saving. Save?"{% endif %}>{% csrf_token %}
+  <div class="cb-head"><h2><i class="bi {% if saved %}bi-lock bal-lock{% else %}bi-pencil-square{% endif %}" aria-hidden="true"></i>{% if saved %}Entered{% else %}Enter{% endif %} opening balance</h2>{% if data %}<span class="cb-pill mono">{{ data.since|date:"d-m-Y" }}</span>{% endif %}</div>
+  <div class="cb-body">
     {{ form.non_field_errors }}
     {% for field in form %}
-    <div class="row g-2 align-items-center mb-2">
-      <label class="col-5 col-form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if can_enter %} <span class="text-danger">*</span>{% endif %}</label>
-      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span>{{ field }}</div>{{ field.errors }}</div>
-    </div>
+    <div class="cb-row"><label for="{{ field.id_for_label }}">{{ field.label }}{% if can_enter %} <span class="text-danger">*</span>{% endif %}</label>
+      <div><div class="input-group"><span class="input-group-text">Rs</span>{{ field }}</div>{{ field.errors }}</div></div>
     {% endfor %}
-    <div class="row g-2 align-items-center mb-2">
-      <label class="col-5 col-form-label fw-semibold" for="cashTotal">Cash <span class="small text-muted fw-normal">HO + Mill</span></label>
-      <div class="col-7"><div class="input-group"><span class="input-group-text">Rs</span><input id="cashTotal" class="form-control form-control-sm total-box fw-bold" value="{% if saved %}{{ saved.cash }}{% endif %}" readonly tabindex="-1"></div></div>
-    </div>
-    {% if saved %}
-    <div class="small text-muted mt-2"><i class="bi bi-lock bal-lock"></i> Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.</div>
-    {% elif not can_enter %}
-    <div class="small text-muted mt-2">Not entered yet. Only the administrator can enter the current balance.</div>
-    {% else %}
-    <div class="small text-muted mt-2">Can be entered only once. After saving it cannot be changed.</div>
-    {% endif %}
-  </div></div>
-  {% if can_enter %}<button class="btn btn-primary" id="saveBalance">Save</button>{% endif %}
+    <div class="cb-row cb-cash"><label for="cashTotal">Cash <span>HO + Mill</span></label>
+      <div class="input-group"><span class="input-group-text">Rs</span><input id="cashTotal" class="form-control form-control-sm" value="{% if saved %}{{ saved.cash }}{% endif %}" readonly tabindex="-1"></div></div>
+    <div class="cb-note"><i class="bi {% if saved %}bi-lock{% else %}bi-info-circle{% endif %}" aria-hidden="true"></i><span>
+      {% if saved %}Entered balance. Entered{% if saved.entered_by %} by {{ saved.entered_by.get_username }}{% endif %} on {{ saved.entered_at|date:"d-m-Y H:i" }}. It cannot be changed.
+      {% elif not can_enter %}Not entered yet. Only the administrator can enter the current balance.
+      {% else %}Can be entered only once. After saving it cannot be changed.{% endif %}</span></div>
+    {% if can_enter %}<button class="btn btn-primary cb-go w-100 mt-3" id="saveBalance">Save</button>{% endif %}
+    {% if data.mix %}<div class="cb-mix"><div><b>Current Bank vs Cash Mix</b><span class="mono">{{ data.mix.0 }}% / {{ data.mix.1 }}%</span></div>
+      <div class="cb-bar" role="img" aria-label="Bank {{ data.mix.0 }}%, Cash {{ data.mix.1 }}%"><i style="width:{{ data.mix.0 }}%"></i></div>
+      <div class="cb-key"><span class="k-bank">Bank</span><span class="k-cash">Cash</span></div></div>{% endif %}
+  </div>
 </form>
 {% if data %}
-<div class="card mb-3" style="max-width:720px">
-  <div class="card-header d-flex justify-content-between"><b>Current balance</b><span class="small text-muted">As on {{ today|date:"d-m-Y" }}</span></div>
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0 bal-table">
-    <thead><tr><th></th><th class="num"><i class="bi bi-bank me-1"></i>Bank Rs</th><th class="num"><i class="bi bi-cash-stack me-1"></i>Cash Rs</th></tr></thead><tbody>
-    {% for label, sign, vals in data.rows %}<tr class="{% if sign == "+" %}sign-plus{% elif sign == "-" %}sign-minus{% else %}sign-base{% endif %}"><td>{% if sign %}<span class="sign">{% if sign == "-" %}−{% else %}+{% endif %}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
-    <tr class="total fw-bold"><td>= Current balance</td>{% for v in data.total %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
+<section class="card cb-card" aria-label="Current balance">
+  <div class="cb-head"><h2>Current balance</h2><span class="mono cb-date">As on {{ today|date:"d-m-Y" }}</span>
+    <div class="cb-chips no-print" id="balShow" role="group" aria-label="Rows to show"><button type="button" data-show="all" aria-pressed="true">All</button><button type="button" data-show="plus" aria-pressed="false">Inflows (+)</button><button type="button" data-show="minus" aria-pressed="false">Outflows (−)</button></div></div>
+  <div class="table-responsive"><table class="table align-middle mb-0 bal-table no-cards" id="balTable">
+    <thead><tr><th>Particulars</th><th class="num"><i class="bi bi-bank me-1"></i>Bank Rs</th><th class="num"><i class="bi bi-cash-stack me-1"></i>Cash Rs</th></tr></thead><tbody>
+    {% for label, sign, vals in data.rows %}<tr class="{% if sign == "+" %}sign-plus{% elif sign == "-" %}sign-minus{% else %}sign-base{% endif %}"><td>{% if sign %}<span class="sign">{% if sign == "-" %}−{% else %}+{% endif %}</span>{% endif %}{{ label }}</td>{% for v in vals %}<td class="num">{% if v > 0 %}{% if sign == "-" %}−{% else %}{{ sign }}{% endif %}{% endif %}{{ v|num:2 }}</td>{% endfor %}</tr>{% endfor %}
+    <tr class="total" data-for="all"><td>= Current balance</td>{% for v in data.total %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
+    <tr class="total" data-for="plus" hidden><td>= Total inflows</td>{% for v in data.inflow %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
+    <tr class="total" data-for="minus" hidden><td>= Total outflows</td>{% for v in data.outflow %}<td class="num">{{ v|num:2 }}</td>{% endfor %}</tr>
   </tbody></table></div>
-  <div class="card-footer small text-muted">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank.{% if data.sales_without_mode %}
-    <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{ data.sales_without_mode }} paid sales record{{ data.sales_without_mode|pluralize }} without a mode {{ data.sales_without_mode|pluralize:"is,are" }} not counted.</span>{% endif %}</div>
-</div>
+  <div class="cb-foot">Receipts, payments, paid sales and paid daily expenses dated from {{ data.since|date:"d-m-Y" }} are counted, each in its own mode. Expenses paid by bank transfer, cheque, UPI or card come off Bank.
+    {% if data.sales_without_mode %}<div class="cb-warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ data.sales_without_mode }} paid sales record{{ data.sales_without_mode|pluralize }} without a mode {{ data.sales_without_mode|pluralize:"is,are" }} not counted.</div>{% endif %}</div>
+</section>
 {% endif %}
-<div class="card mb-3" style="max-width:720px" id="transfers">
-  <div class="card-header d-flex justify-content-between align-items-center"><span><b>Transfer history</b> <span class="small text-muted fw-normal ms-1">Cash between HO and Mill</span></span>
-    {% if can_transfer %}<button class="btn btn-sm btn-primary no-print" type="button" data-bs-toggle="collapse" data-bs-target="#transferBox" aria-expanded="{{ transfer_open|yesno:'true,false' }}" aria-controls="transferBox"><i class="bi bi-plus-lg"></i> New entry</button>{% endif %}</div>
+</div>
+<section class="card cb-card" id="transfers" aria-label="Transfer history">
+  <div class="cb-head cb-moves"><span class="cb-icon" aria-hidden="true"><i class="bi bi-arrow-left-right"></i></span>
+    <div><h2>Transfer history <span class="cb-pill">{{ transfers|length }} entr{{ transfers|length|pluralize:"y,ies" }}</span></h2><div class="cb-sub">Cash between HO and Mill</div></div>
+    {% if can_transfer %}<button class="btn btn-primary cb-go no-print" type="button" data-bs-toggle="collapse" data-bs-target="#transferBox" aria-expanded="{{ transfer_open|yesno:'true,false' }}" aria-controls="transferBox"><i class="bi bi-plus-lg"></i> New entry</button>{% endif %}</div>
   {% if can_transfer %}
   <form method="post" action="{% url 'cash_transfer' %}" id="transferBox" class="collapse{% if transfer_open %} show{% endif %} no-print">{% csrf_token %}
     <div class="card-body border-bottom">
@@ -61,15 +65,27 @@
     </div>
   </form>
   {% endif %}
-  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 transfer-table">
-    <thead><tr><th class="num">S.No</th><th>Date</th><th>From</th><th>To</th><th class="num">Cash Rs</th><th>Entered by</th>{% if can_delete_transfer %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
-    {% for t in transfers %}<tr><td class="num">{{ forloop.counter }}</td><td class="text-nowrap">{{ t.date|date:"d-m-Y" }}</td><td>{{ t.from_place }}</td><td><span class="route"><i class="bi bi-arrow-right" aria-hidden="true"></i>{{ t.to_place }}</span></td><td class="num">{{ t.amount|num:2 }}</td><td class="small text-muted">{{ t.entered_by.get_username|default:"" }}</td>
-      {% if can_delete_transfer %}<td class="no-print"><form method="post" action="{% url 'cash_transfer_delete' t.pk %}" class="d-inline" data-confirm="Delete {{ t }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form></td>{% endif %}</tr>
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0 transfer-table">
+    <thead><tr><th>S.No</th><th>Date</th><th>From</th><th>To</th><th class="num">Cash Rs</th><th>Entered by</th>{% if can_delete_transfer %}<th class="no-print text-end">Action</th>{% endif %}</tr></thead><tbody>
+    {% for t in transfers %}<tr><td class="mono">{{ forloop.counter }}</td><td class="text-nowrap mono">{{ t.date|date:"d-m-Y" }}</td><td><span class="place at-{{ t.from_place|lower }}">{{ t.from_place }}</span></td><td><span class="route"><i class="bi bi-arrow-right" aria-hidden="true"></i><span class="place at-{{ t.to_place|lower }}">{{ t.to_place }}</span></span></td><td class="num">{{ t.amount|num:2 }}</td><td>{% if t.entered_by %}<span class="by"><i aria-hidden="true">{{ t.entered_by.get_username|first }}</i>{{ t.entered_by.get_username }}</span>{% endif %}</td>
+      {% if can_delete_transfer %}<td class="no-print text-end"><form method="post" action="{% url 'cash_transfer_delete' t.pk %}" class="d-inline" data-confirm="Delete {{ t }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form></td>{% endif %}</tr>
     {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">No transfers yet.</td></tr>{% endfor %}
   </tbody></table></div>
-</div>
+</section>
 {% endblock %}
 {% block scripts %}<script>
+(function () {      // All / Inflows / Outflows: which rows of the balance show, and their own total
+  var box = document.getElementById("balShow"), table = document.getElementById("balTable");
+  if (!box) return;
+  box.addEventListener("click", function (e) {
+    var b = e.target.closest("button"), show = b && b.dataset.show;
+    if (!b) return;
+    box.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
+    table.querySelectorAll("tbody tr").forEach(function (tr) {
+      tr.hidden = tr.dataset.for ? tr.dataset.for !== show : show !== "all" && !tr.classList.contains("sign-" + show);
+    });
+  });
+})();
 (function () {
   var ho = document.getElementById("id_cash_ho"), mill = document.getElementById("id_cash_mill"), cash = document.getElementById("cashTotal");
   if (!ho || !mill || ho.disabled) return;      // entered already: the saved total is shown

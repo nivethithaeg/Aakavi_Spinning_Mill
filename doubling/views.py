@@ -102,6 +102,13 @@ def _cell(obj, name, as_of=None):
     return unit_no(obj.unit_id) if name == "unit_id" else getattr(obj, name)
 
 
+def received_state(obj):
+    """How far a dispatch has come back, for the colour of its pending kgs: "none", "part", or "done" (5% or less still pending)."""
+    if obj.pending_kgs <= obj.issued_kgs * 5 / 100:
+        return "done"
+    return "part" if obj.received_kgs or obj.received_bags else "none"
+
+
 def jobwork_list(request, page):
     need(request, page.module)
     g, qs = request.GET, records(request, page)
@@ -131,7 +138,12 @@ def jobwork_list(request, page):
     names = [c[1] for c in page.columns]
     sums = qs.aggregate(**{f"sum_{n}": Sum(n) for n in names if n in TOTALS})
     current = grouped_page(qs, "name", g.get("page"), oldest_first=bool(g.get("name")))
+    for o in current:
+        o.received_state = received_state(o)
+    firsts, below = [next(iter(fields)) for _, fields in page.groups], [n for n in names if any(n in f for _, f in page.groups)]
     return render(request, "doubling/list.html", {
+        "line_before": {"name", "date", "pending_kgs", *firsts}, "head_line_before": {"Name", "Date", "Pending Kgs", *(h for h, _ in page.groups)},
+        "sub_line_before": {below.index(n) for n in firsts},       # a light line stands before these columns
         "title": TITLE, "section": page.name, "urls": page, "page": current, "query": params.urlencode(),
         "columns": page.columns, "head": header(page)[0], "subhead": header(page)[1],
         "rows": [(o, [(n, _cell(o, n, as_of)) for n in names]) for o in current],
@@ -225,11 +237,14 @@ def jobwork_wastage_list(request, page):
     params.pop("page", None)
     rows = grouped_page(qs, "name", g.get("page"), oldest_first=bool(g.get("name")))
     over = page.norm.excesses() if page.norm else {}
+    wastage_names = list(WastageName.objects.all())
+    tones = {w.name: i % 5 for i, w in enumerate(wastage_names)}      # each wastage name keeps one colour
     for o in rows:
         o.excess, o.unit_no = over.get(entry_key(o)), unit_no(o.unit_id or "")
+        o.tone = tones.get(o.wastage_name_id, 0)
     return render(request, "doubling/wastage_list.html", {
         "title": page.title, "urls": page, "page": rows, "query": params.urlencode(),
-        "total": qs.aggregate(s=Sum("received_kgs"))["s"], "wastage_names": WastageName.objects.all(),
+        "total": qs.aggregate(s=Sum("received_kgs"))["s"], "wastage_names": wastage_names,
         "units": [(u.code, unit_no(u.code)) for u in my_units(request)],
         "can_edit": has_perm(request.user, page.module, "edit"), "can_delete": full_control(request.user),
     })

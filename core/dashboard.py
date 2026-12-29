@@ -124,9 +124,13 @@ def worked_out(user, ids, g):
             ("cone stock", "Cone"), ("cone cover stock", "Cone Cover"), ("sack stock", "Sack"),
             ("production wastage (kg)", "wastage_production"), ("doubling wastage (kg)", "wastage_doubling"),
             ("conversion wastage (kg)", "wastage_conversion"))]
-    made = {r["date"]: r for r in ProductionEntry.objects.filter(
-        unit__pk__in=ids, date__gte=min(month, d["trend_start"]), date__lte=today).order_by().values("date")
-        .annotate(yarn=Sum("autoconer_kgs"), spun=Sum("spinning_kgs"))}
+    made, made_unit = {}, {}        # of each day, and the yarn of each unit on each day
+    for r in ProductionEntry.objects.filter(unit__pk__in=ids, date__gte=min(month, d["trend_start"]), date__lte=today) \
+            .order_by().values("date", "unit_id").annotate(yarn=Sum("autoconer_kgs"), spun=Sum("spinning_kgs")):
+        whole = made.setdefault(r["date"], {"yarn": ZERO, "spun": ZERO})
+        whole["yarn"] += r["yarn"]
+        whole["spun"] += r["spun"]
+        made_unit[r["unit_id"], r["date"]] = r["yarn"]
     d["production"] = {"today": made[today]["yarn"] if today in made else ZERO,
                        "month": sum((r["yarn"] for day, r in made.items() if day >= month), ZERO),
                        "spun": sum((r["spun"] for day, r in made.items() if day >= month), ZERO)}
@@ -138,11 +142,16 @@ def worked_out(user, ids, g):
     on_day = dict(entries.filter(date__gte=first, date__lte=day).values_list("unit_id").annotate(Sum("autoconer_kgs")))     # None: not entered yet
     d["day"], d["first"], d["yesterday"] = day, first, real_today - datetime.timedelta(days=1)
     d["period"] = f"{first:%d-%m-%Y} to {day:%d-%m-%Y}" if first < day else f"{day:%d-%m-%Y}"
-    d["production"]["units"] = [(f"Unit {unit_no(u)}", on_day.get(u)) for u in
-                                Unit.objects.filter(pk__in=ids, active=True).order_by("code").values_list("code", flat=True)]
+    codes = list(Unit.objects.filter(pk__in=ids, active=True).order_by("code").values_list("code", flat=True))
+    d["production"]["units"] = [(f"Unit {unit_no(u)}", on_day.get(u)) for u in codes]
     d["production"]["day"] = sum((kgs for _, kgs in d["production"]["units"] if kgs is not None), ZERO)
     days = [d["trend_start"] + datetime.timedelta(days=i) for i in range((today - d["trend_start"]).days + 1)]
     d["trend"] = [[f"{day:%d/%m}", float(made[day]["yarn"]) if day in made else 0] for day in days]
+    # the graph: all units and each unit; None on a day without an entry, so that it is not drawn as a fall to zero
+    d["trend_series"] = {"labels": [f"{day:%d %b}" for day in days], "series": [
+        {"name": "All units", "values": [float(made[day]["yarn"]) if day in made else None for day in days]}] + [
+        {"name": f"Unit {unit_no(u)}", "values": [float(made_unit[u, day]) if (u, day) in made_unit else None for day in days]}
+        for u in codes]}
     d["chart_start"] = start if span else month
     d["unit_charts"] = unit_charts(user, ids, d["chart_start"], today, d["production_url"])
     period = Q(date__gte=start, date__lte=today) if span else Q(date=today)
@@ -159,7 +168,9 @@ def worked_out(user, ids, g):
         owing = [p for p in balances(today)[RECEIPT].values() if p.open_bills]
         d["receivable"] = {"total": sum((p.balance for p in owing), ZERO), "parties": len(owing),
                            "bills": sum(len(p.open_bills) for p in owing)}
+        d["owing_bills"] = [(b.date, b.balance) for p in owing for b in p.open_bills]
     layout(d, user, ids)
+    glance(d, user, ids, made)
     return d
 
 
@@ -226,9 +237,64 @@ def layout(d, user, ids):
 
     every = alerts_for(user)
     order = {"critical": 0, "serious": 1}
-    d["alert_count"], d["top_alerts"] = len(every), sorted(every, key=lambda a: order.get(a[0], 2))[:4]
+    d["alert_count"], d["top_alerts"] = len(every), sorted(every, key=lambda a: order.get(a[0], 2))[:3]
+    d["alerts_left"] = len(every) - len(d["top_alerts"])
 
     if has_perm(user, "audit"):
         latest = AuditLog.objects.filter(action__in=("CREATE", "UPDATE", "DELETE")).select_related("user")[:6]
         d["activity"] = [{"when": timezone.localtime(e.timestamp), "who": e.user.get_username() if e.user else "System",
                           "what": _model_info(e.model)[0], "entry": e.object_repr, "action": ACTIONS[e.action]} for e in latest]
+
+
+SPARK_W, SPARK_H = 100, 30
+
+
+def spark(values, title):
+    """The small graph of a KPI tile: the points of an SVG line, or None when there is nothing to draw."""
+    values = [float(v or 0) for v in values]
+    if len(values) < 2 or not any(values):
+        return None
+    low, high = min(values), max(values)
+    points = [f"{i * SPARK_W / (len(values) - 1):.1f},{SPARK_H - 3 - (v - low) / ((high - low) or 1) * (SPARK_H - 6):.1f}"
+              for i, v in enumerate(values)]
+    return {"line": " ".join(points), "title": title}
+
+
+def glance(d, user, ids, made):
+    """The small graphs of the KPI tiles and the cash flow mix of the month. Display only, like layout()."""
+    today, month = d["today"], d["mstart"]
+    week = [today - datetime.timedelta(days=i) for i in range(6, -1, -1)]
+    months = [month]
+    while len(months) < 6:
+        months.insert(0, (months[0] - datetime.timedelta(days=1)).replace(day=1))
+
+    def by_day(rows, field):
+        return dict(rows.order_by().values_list("date").annotate(Sum(field)))
+
+    def by_month(sums):
+        return [sum((v for day, v in sums.items() if v and (day.year, day.month) == (m.year, m.month)), ZERO) for m in months]
+
+    d["sparks"] = {"production": spark([made[day]["yarn"] for day in sorted(made)][-7:], "Last 7 days entered")}
+    mix = []
+    if "sales" in d:
+        sums = by_day(SalesRecord.objects.filter(date__gte=months[0], date__lte=today), "total_amount")
+        d["sparks"]["sales"] = spark([sums.get(day) for day in week], f"7 days to {today:%d-%m-%Y}")
+        d["sparks"]["revenue"] = spark(by_month(sums), "Last 6 months")
+        mix.append(("Revenue", "violet", d["sales"]["month"]))
+    if d["purchase_total"] is not None:
+        months_bought = by_month(by_day(PurchaseOrder.objects.filter(
+            unit__pk__in=ids, unit__active=True, date__gte=months[0], date__lte=today), "total_payment"))
+        d["sparks"]["purchase"] = spark(months_bought, "Last 6 months")
+        mix.append(("Purchase", "amber", months_bought[-1]))
+    if "receivable" in d:
+        bills = d.pop("owing_bills")
+        d["sparks"]["receivable"] = spark([sum((left for day, left in bills if day <= today - datetime.timedelta(weeks=w)), ZERO)
+                                           for w in range(6, -1, -1)], "Open bills, by bill date, last 6 weeks")
+        mix.append(("Receivables", "teal", d["receivable"]["total"]))
+    if "expenses" in d:
+        sums = by_day(Expense.objects.filter(unit_id__in=ids, status=DocStatus.POSTED, date__gte=week[0], date__lte=today), "amount")
+        d["sparks"]["expenses"] = spark([sums.get(day) for day in week], f"7 days to {today:%d-%m-%Y}")
+        mix.append(("Expenses", "red", d["expenses"]["month"]))
+    whole = sum((v or ZERO for _, _, v in mix), ZERO)
+    d["mix"] = [(name, color, v or ZERO, round(float((v or ZERO) / whole * 100))) for name, color, v in mix] if whole and len(mix) > 1 else []
+    d["can_log"] = has_perm(user, "production", "edit")

@@ -1,10 +1,62 @@
 {% extends "base.html" %}
 {% block title %}Alerts{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Alerts & notifications ({{ alerts|length }})</h1>
+<div class="page-head"><div><h1>Alerts & notifications ({{ alerts|length }})</h1>
+  <div class="page-sub">Worked out live from the entries. An alert goes away once the entry is corrected.</div></div>
   {% include "core/_export.html" %}</div>
-<p class="small text-muted">Worked out live from the entries. An alert goes away once the entry is corrected.</p>
-<div class="card"><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Severity</th><th>Area</th><th>Detail</th></tr></thead><tbody>
-{% for sev, area, msg, url in alerts %}<tr><td style="width:110px">{% include "reports/_sev.html" %}</td><td class="text-nowrap">{{ area }}</td><td class="text-wrap c-text"><a href="{{ url }}">{{ msg }}</a></td></tr>
-{% empty %}<tr><td colspan="3" class="text-muted">No alerts.</td></tr>{% endfor %}</tbody></table></div></div>
+<section class="card alerts-card" aria-label="Alerts">
+  <div class="alerts-bar no-print">
+    <div class="alerts-areas" role="group" aria-label="Area">
+      <span>Area:</span>
+      <button type="button" class="chip" data-area="" aria-pressed="true">All ({{ alerts|length }})</button>
+      {% for area, count in areas %}<button type="button" class="chip" data-area="{{ area }}" aria-pressed="false">{{ area }} ({{ count }})</button>{% endfor %}
+    </div>
+    <div class="alerts-tools">
+      <label class="alerts-find"><i class="bi bi-search" aria-hidden="true"></i><input type="search" id="alertFind" class="form-control form-control-sm" placeholder="Filter by unit, date, or detail..." aria-label="Filter by unit, date, or detail" autocomplete="off"></label>
+      <form method="get"><button class="btn btn-sm alerts-again" name="recalculate" value="1" title="Work the alerts out again from the entries"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Recalculate</button></form>
+    </div>
+  </div>
+  <div class="table-responsive"><table class="table align-middle alerts-table"><thead><tr><th>Severity</th><th>Area</th><th>Unit</th><th>Detail</th><th class="text-end no-print">Action</th></tr></thead><tbody>
+  {% for a in rows %}<tr class="alert-row{% if a.stock or a.severity == "critical" %} is-bad{% endif %}" data-area="{{ a.area }}">
+    <td><span class="alert-sev">{{ a.severity|capfirst }}</span></td>
+    <td class="alert-area"><i class="bi {% if a.stock %}bi-archive{% else %}bi-buildings{% endif %}" aria-hidden="true"></i> {{ a.area }}</td>
+    <td>{% if a.unit %}<span class="alert-unit u-{{ a.unit }}">Unit {{ a.unit }}</span>{% else %}<span class="text-muted" title="Worked out for the party, not for a unit">–</span>{% endif %}</td>
+    <td class="text-wrap c-text"><a href="{{ a.url }}">{{ a.message }}</a></td>
+    <td class="text-end no-print"><a class="btn btn-sm alert-go" href="{{ a.url }}">{% if a.stock %}Fix stock <i class="bi bi-wrench" aria-hidden="true"></i>{% else %}Review entry <i class="bi bi-arrow-right" aria-hidden="true"></i>{% endif %}</a></td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">No alerts.</td></tr>{% endfor %}</tbody></table></div>
+  {% if alerts %}
+  <p class="alerts-none" id="alertNone" hidden>No alert matches. <button type="button" class="btn btn-sm btn-link p-0" id="alertClear">Show all alerts</button></p>
+  <div class="alerts-foot">
+    <span>Showing <span id="alertShown" aria-live="polite">{{ alerts|length }}</span> of {{ alerts|length }} live alert{{ alerts|length|pluralize }}{% if units %} across Unit{{ units|length|pluralize }} {% for u in units %}{{ u }}{% if forloop.revcounter == 2 %} &amp; {% elif not forloop.last %}, {% endif %}{% endfor %}{% endif %}</span>
+    <span class="alerts-note">3% wastage norm (doubling 0.7%) · Auto-cleared on correction</span>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".alert-row")), find = document.getElementById("alertFind");
+  var chips = document.querySelectorAll(".alerts-areas .chip"), area = "";
+  if (!rows.length) return;
+  function show() {
+    var words = find.value.toLowerCase().replace(/\s+/g, " ").match(/unit \S+|\S+/g) || [], shown = 0;      // "unit 1" is looked for as one word
+    rows.forEach(function (tr) {
+      var text = tr.textContent.toLowerCase().replace(/\s+/g, " ");
+      var on = (!area || tr.dataset.area === area) && words.every(function (w) { return text.indexOf(w) >= 0; });
+      tr.hidden = !on; shown += on;
+    });
+    document.getElementById("alertShown").textContent = shown;
+    document.getElementById("alertNone").hidden = shown > 0;
+  }
+  function choose(name) {
+    area = name;
+    chips.forEach(function (c) { c.setAttribute("aria-pressed", c.dataset.area === name ? "true" : "false"); });
+    show();
+  }
+  chips.forEach(function (c) { c.addEventListener("click", function () { choose(c.dataset.area); }); });
+  find.addEventListener("input", show);
+  document.getElementById("alertClear").addEventListener("click", function () { find.value = ""; choose(""); find.focus(); });
+})();
+</script>
 {% endblock %}

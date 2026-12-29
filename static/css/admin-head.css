@@ -1,0 +1,23 @@
+/* The title of the Administration pages (Business settings, Approval rules, Users & permissions): the banner of the ERP pages.
+   The buttons of the page (Excel, PDF, CSV, Print, Add, History) sit on it. */
+#content > h1 { position: relative; overflow: hidden; margin: 0 0 16px; padding: 24px; border-radius: 4px; color: #fff; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2;
+  background: linear-gradient(100deg, #312e81 0%, #0369a1 48%, #0f766e 100%); }
+#content-main > .object-tools { position: relative; z-index: 1; }
+#content-main > .object-tools a, #content-main > .object-tools a:link, #content-main > .object-tools a:visited { border-radius: 4px; background-color: #fff; color: #0369a1; font-weight: 600; }
+#content-main > .object-tools a:hover, #content-main > .object-tools a:focus { background-color: #e8ecff; color: #0369a1; }
+#content-main > .object-tools a.addlink { background-image: none; padding-right: 12px; color: #4338ca; }
+@media (min-width: 768px) {
+  #content:has(> #content-main > .object-tools) > h1 { padding-right: 460px; }
+  #content-main > .object-tools { float: right; margin: -72px 20px 0 0; }
+  #content:has(> h2) > #content-main > .object-tools { margin-top: -101px; }      /* the name of the record stands between them */
+}
+@media print { #content > h1 { padding: 0; background: none; color: #000; } }
+
+/* The lists of the Administration pages: light lines and a tinted heading, as the registers of the ERP pages */
+@media (min-width: 768px) {
+  #result_list { border-collapse: separate; border-spacing: 0; border: 1px solid var(--hairline-color); border-top: 4px solid #64748b; border-radius: 4px; }
+  #result_list thead th { background: color-mix(in srgb, #64748b 12%, var(--body-bg)); color: color-mix(in srgb, #4338ca 45%, var(--body-fg)); }
+  #result_list thead th .text a, #result_list thead th .text a:link, #result_list thead th .text a:visited { color: inherit; }
+  #result_list tbody th, #result_list tbody td { padding: 11px 10px; border-bottom: 1px solid var(--hairline-color); vertical-align: middle; }
+  #result_list tbody tr { background: var(--body-bg); }
+}

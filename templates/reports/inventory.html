@@ -1,42 +1,67 @@
 {% extends "base.html" %}{% load erp %}
 {% block content %}
-<div class="page-head"><h1>{{ title }} <span class="text-muted fw-normal fs-6">As on {{ as_of|num }}</span></h1>
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">As on {{ as_of|num }} · Single yarn, double yarn, bale &amp; packaging</div></div>
   <div class="d-flex gap-1 no-print">
     {% include "core/_export.html" %}
   </div></div>
-<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
-  <div class="col-auto"><label class="form-label small mb-0" for="f_as_of">As on date</label><input id="f_as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
-  <div class="col-auto"><button class="btn btn-sm btn-secondary">Show</button> <a href="?" class="btn btn-sm btn-link">Today</a></div>
-</div></form>
+<div id="invPage">
+<div class="card inv-bar no-print">
+  <form class="filters" method="get"><div class="row g-2 align-items-center">
+    <div class="col-auto inv-date"><label for="f_as_of">As on date</label><input id="f_as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-control form-control-sm"><input type="hidden" name="unit" id="invUnit" disabled></div>
+    <div class="col-auto"><button class="btn btn-sm log-go">Show</button> <a href="?" class="btn btn-sm log-clear">Today</a></div>
+  </div></form>
+  <div class="inv-units" id="invUnits" role="group" aria-label="Filter unit"><span>Filter unit</span><div class="cb-chips"><button type="button" data-pick="" aria-pressed="true">All units</button>{% for unit, s, packaging, wastes, bought in rows %}<button type="button" data-pick="{{ unit }}" aria-pressed="false">Unit {{ unit }}</button>{% endfor %}</div></div>
+</div>
+{# data-unit: a row of that unit; data-only: shown only while that unit is picked; data-only="": only while all units are shown #}
 <div class="stock-cards">
-  {% for c in yarn_cards %}<section class="tile kpi" style="--accent:var(--c-{{ c.color }})" aria-label="{{ c.title }}">
-    <div class="label">{{ c.title }}</div>
-    <div class="value{% if c.bags|neg %} text-danger{% endif %}">{{ c.bags|num:0 }}<small>bags</small></div>
-    <div class="sub">all units</div>
-    {% for unit, lines in c.units %}<div class="stock-unit">Unit {{ unit }}</div>
-    {% for count, kgs, bags in lines %}<div class="tile-row"><span class="grow">{{ count }}</span><b{% if bags|neg %} class="text-danger"{% endif %}>{{ bags|num:0 }} bags</b></div>{% endfor %}{% empty %}<p class="stock-none">No {{ c.title|lower }}.</p>{% endfor %}
+  {% for c in yarn_cards %}<section class="card stock-card" style="--accent:var(--g-{{ c.color }})" aria-label="{{ c.title }}">
+    <div class="stock-top"><h2>{{ c.title }}</h2><i class="bi {{ c.icon }}" aria-hidden="true"></i>
+      <div class="stock-fig" data-only=""><b{% if c.bags|neg %} class="text-danger"{% endif %}>{{ c.bags|num:0 }}</b> bags<small>all units</small></div>
+      {% for unit, lines, bags in c.units %}<div class="stock-fig" data-only="{{ unit }}" hidden><b{% if bags|neg %} class="text-danger"{% endif %}>{{ bags|num:0 }}</b> bags<small>unit {{ unit }}</small></div>{% endfor %}</div>
+    <div class="stock-list" tabindex="0" role="region" aria-label="{{ c.title }} by unit and count">
+    {% for unit, lines, bags in c.units %}<div data-unit="{{ unit }}"><div class="stock-line is-unit"><span class="unit-pill u-{{ unit }}">Unit {{ unit }}</span><span>{{ bags|num:0 }} bags</span></div>
+      {% for count, kgs, bags in lines %}<div class="stock-line"><span>{{ count }}</span><b{% if bags|neg %} class="text-danger"{% endif %}>{{ bags|num:0 }} bags</b></div>{% empty %}<p class="stock-none">No {{ c.title|lower }}.</p>{% endfor %}</div>{% endfor %}</div>
   </section>{% endfor %}
-  <section class="tile kpi" style="--accent:var(--c-orange)" aria-label="Bale stock">
-    <div class="label">Bale stock</div>
-    <div class="value{% if bale_total|neg %} text-danger{% endif %}">{{ bale_total|num }}<small>kg</small></div>
-    <div class="sub">all units</div>
-    {% for unit, s, packaging, wastes, bought in rows %}{% if s.bale.parts %}<div class="tile-row"><span class="grow">Unit {{ unit }}</span><div class="text-end">{% include "reports/_stock.html" with stock=s.bale %}</div></div>{% endif %}{% endfor %}
+  <section class="card stock-card" style="--accent:var(--g-amber)" aria-label="Bale stock">
+    <div class="stock-top"><h2>Bale stock</h2><i class="bi bi-box" aria-hidden="true"></i>
+      <div class="stock-fig" data-only=""><b{% if bale_total|neg %} class="text-danger"{% endif %}>{{ bale_total|num }}</b> kg<small>all units</small></div>
+      {% for unit, s, packaging, wastes, bought in rows %}<div class="stock-fig" data-only="{{ unit }}" hidden><b{% if s.bale.value|neg %} class="text-danger"{% endif %}>{{ s.bale.value|num }}</b> kg<small>unit {{ unit }}</small></div>{% endfor %}</div>
+    <div class="stock-list" tabindex="0" role="region" aria-label="Bale stock by unit">
+    {% for unit, s, packaging, wastes, bought in rows %}<div class="bale-unit" data-unit="{{ unit }}"><div class="bale-head"><span class="unit-pill u-{{ unit }}">Unit {{ unit }}</span><b{% if s.bale.value|neg %} class="text-danger"{% endif %}>{{ s.bale.value|num }} kg</b></div>
+      {% for label, value, url in s.bale.parts %}<div class="bale-part" title="{{ label }} {{ value|num }}">{% if url %}<button type="button" class="stock-detail" data-url="{{ url }}">{{ label }}</button>{% else %}<span>{{ label }}</span>{% endif %}<span>{% if url and value > 0 %}+{% endif %}{{ value|num }}</span></div>{% endfor %}</div>{% endfor %}</div>
   </section>
 </div>
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover">
-  <thead><tr><th rowspan="2">Unit</th><th colspan="{{ materials|length }}" class="text-center">Packaging material stock</th><th colspan="{{ wastage_labels|length }}" class="text-center">Wastage (kgs)</th>{% if others %}<th colspan="{{ others|length }}" class="text-center">Other purchases</th>{% endif %}</tr>
+<section class="card cb-card pack-card" aria-label="Packaging material stock and wastage">
+  <div class="cb-head cb-moves"><span class="cb-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span><div><h2>Packaging material stock &amp; wastage</h2><div class="cb-sub">Unit-wise cones, cone covers, sacks, and wastage in kgs</div></div></div>
+  <div class="table-responsive table-scroll"><table class="table table-hover pack-table">
+  <thead><tr><th rowspan="2">Unit</th><th colspan="{{ materials|length }}" class="text-center g-pack">Packaging material stock</th><th colspan="{{ wastage_labels|length }}" class="text-center g-waste">Wastage (kgs)</th>{% if others %}<th colspan="{{ others|length }}" class="text-center g-other">Other purchases</th>{% endif %}</tr>
     <tr>{% for m in materials %}<th class="num">{{ m }}</th>{% endfor %}{% for w in wastage_labels %}<th class="num">{{ w|cut:" wastage" }}</th>{% endfor %}{% for c in others %}<th class="num">{{ c }}</th>{% endfor %}</tr></thead><tbody>
-  {% for unit, s, packaging, wastes, bought in rows %}<tr><td>{{ unit }}</td>
+  {% for unit, s, packaging, wastes, bought in rows %}<tr data-unit="{{ unit }}"><td><span class="unit-pill u-{{ unit }}">Unit {{ unit }}</span></td>
     {% for p in packaging %}<td class="num">{% include "reports/_stock.html" with stock=p %}</td>{% endfor %}
     {% for w in wastes %}<td class="num">{% include "reports/_stock.html" with stock=w %}</td>{% endfor %}
     {% for b in bought %}<td class="num">{% include "reports/_stock.html" with stock=b %}</td>{% endfor %}</tr>
   {% empty %}<tr><td colspan="{{ others|length|add:7 }}" class="text-center text-muted py-4">No units.</td></tr>{% endfor %}
-  </tbody></table></div></div>
+  </tbody></table></div></section>
 <p class="small text-muted mt-2">1 bag uses 40 cones, 40 cone covers and 1 sack. Only the bags of the Production entries are counted for these; the yarn bags also include purchases, conversion, doubling and sales. Sales and yarn issued to doubling are taken off the yarn stock.</p>
-<div class="card mt-3"><div class="table-responsive"><table class="table table-sm no-cards" aria-label="Process and autoconer stock">
-  <thead><tr>{% for label, kgs in stages %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
-  <tbody><tr>{% for label, kgs in stages %}<td class="num fw-bold{% if kgs|neg %} text-danger{% endif %}">{{ kgs|num }}</td>{% endfor %}</tr></tbody>
-</table></div></div>
-<p class="small text-muted mt-2">In kgs, all units, from the Production entries. Process stock = all the Processing Kgs added up. Autoconer stock = total Spinning Kgs less total Processing Kgs less total Autoconer Kgs, which go into the single yarn stock; in no unit does it go below 0. The Processing Kgs are taken off the bale stock.</p>
+<div class="stage-cards">{% for label, kgs, units in stage_units %}<section class="card stage-card" aria-label="{{ label }}"><h2>{{ label }}</h2>
+  <div class="stock-fig" data-only=""><b{% if kgs|neg %} class="text-danger"{% endif %}>{{ kgs|num }}</b> kg<small>all units</small></div>
+  {% for unit, value in units %}<div class="stock-fig" data-only="{{ unit }}" hidden><b{% if value|neg %} class="text-danger"{% endif %}>{{ value|num }}</b> kg<small>unit {{ unit }}</small></div>{% endfor %}</section>{% endfor %}</div>
+<p class="small text-muted mt-2">In kgs, from the Production entries. Process stock = all the Processing Kgs added up. Autoconer stock = total Spinning Kgs less total Processing Kgs less total Autoconer Kgs, which go into the single yarn stock; in no unit does it go below 0. The Processing Kgs are taken off the bale stock.</p>
+</div>
 <div class="modal fade no-print" id="stockDetail" tabindex="-1" aria-label="Transfer details"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"></div></div></div>
 {% endblock %}
+{% block scripts %}<script>
+(function () {      // Filter unit: every card, its total and the table show the picked unit; Show keeps the pick
+  var page = document.getElementById("invPage"), box = document.getElementById("invUnits"), field = document.getElementById("invUnit");
+  function pick(unit) {
+    box.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.pick === unit); });
+    page.querySelectorAll("[data-unit]").forEach(function (el) { el.hidden = unit !== "" && el.dataset.unit !== unit; });
+    page.querySelectorAll("[data-only]").forEach(function (el) { el.hidden = el.dataset.only !== unit; });
+    page.querySelectorAll(".stock-list").forEach(function (el) { el.scrollTop = 0; });
+    field.value = unit; field.disabled = !unit;
+  }
+  box.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) pick(b.dataset.pick); });
+  var asked = new URLSearchParams(location.search).get("unit");
+  if (asked && [].some.call(box.querySelectorAll("button"), function (b) { return b.dataset.pick === asked; })) pick(asked);
+})();
+</script>{% endblock %}

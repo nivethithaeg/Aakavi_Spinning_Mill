@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% load erp %}
+{% block content %}
+<header class="glance">
+  <div class="glance-top">
+    <div><h1>{{ title }}</h1>
+      <div class="glance-sub">{{ cards.0.count }} voucher{{ cards.0.count|pluralize }}{% if request.GET.date_from %} · from {{ request.GET.date_from|slice:"8:" }}-{{ request.GET.date_from|slice:"5:7" }}-{{ request.GET.date_from|slice:":4" }}{% endif %}{% if request.GET.date_to %} · to {{ request.GET.date_to|slice:"8:" }}-{{ request.GET.date_to|slice:"5:7" }}-{{ request.GET.date_to|slice:":4" }}{% endif %} · {% if request.GET.name %}oldest first{% else %}grouped by party, newest first{% endif %}</div></div>
+    <div class="glance-export no-print">
+      {% if can_create %}<a class="btn btn-sm x-new" href="{{ create_url }}"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
+      <a class="btn btn-sm x-excel" href="?{{ request.GET.urlencode }}&amp;export=xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      <a class="btn btn-sm x-pdf" href="?{{ request.GET.urlencode }}&amp;export=pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+      <a class="btn btn-sm x-csv" href="?{{ request.GET.urlencode }}&amp;export=csv"><i class="bi bi-filetype-csv"></i> CSV</a>
+      <button type="button" class="btn btn-sm x-print" onclick="window.print()" title="Print" aria-label="Print"><i class="bi bi-printer"></i></button>
+    </div>
+  </div>
+</header>
+<section class="glance-kpis exp-kpis" aria-label="Vouchers by payment status">
+  {% for c in cards %}<a class="tile kpi" href="?{{ c.link }}"{% if c.on %} aria-current="true"{% endif %} style="--accent:var(--g-{{ c.tone }})">
+    <i class="bi {{ c.icon }} kpi-icon" aria-hidden="true"></i>
+    <div class="label">{{ c.label }}</div>
+    <div class="value">{% if with_amounts %}Rs {{ c.amount|num }}{% else %}{{ c.count }}{% endif %}</div>
+    <div class="sub">{{ c.sub }}</div>
+  </a>{% endfor %}
+</section>
+<form class="card card-body filters log-filters exp-filters no-print" method="get"><div class="row g-2 align-items-end">
+  {% include "core/_name_filter.html" with label=group_label %}
+  <div class="col-auto"><label class="form-label small mb-0" for="f_q">Search</label><input id="f_q" name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="No., text..."></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_from">From</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_to">To</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
+  <div class="col-auto"><label class="form-label small mb-0" for="f_status">Status</label><select id="f_status" name="status" class="form-select form-select-sm"><option value="">All</option>{% for k, v in statuses %}<option value="{{ k }}" {% if request.GET.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  {% for f in filters %}<div class="col-auto"><label class="form-label small mb-0" for="f_{{ f.name }}">{{ f.label }}</label><select id="f_{{ f.name }}" name="{{ f.name }}" class="form-select form-select-sm"><option value="">All</option>{% for k, v in f.options %}<option value="{{ k }}" {% if f.value == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  {% endfor %}
+  <div class="col-auto exp-go"><span><button class="btn btn-sm log-go">Filter</button> <a href="?" class="btn btn-sm log-clear">Clear</a></span>
+    <nav class="log-quick" aria-label="Payment status">{% for c in cards %}<a class="chip" href="?{{ c.link }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.chip }} ({{ c.count }})</a>{% endfor %}</nav></div>
+</div></form>
+{% include "core/_name_chosen.html" %}
+<div class="card log-card"><div class="table-responsive table-scroll"><table class="table table-hover align-middle list-table exp-table">
+  <thead><tr><th>S.No</th><th>{{ group_label }}</th><th>Doc No.</th><th>Date</th><th>Unit</th><th>Category</th><th>Description</th><th>Mode</th><th class="num">Amount</th><th>Bill</th><th>Approval</th><th>Status</th>{% if row_actions %}<th class="no-print">Actions</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for obj, vals, edit_ok, delete_ok in rows %}{% url 'doc_detail' dt.key obj.pk as link %}
+    <tr class="{% if obj.group_first %}group-first{% else %}group-more{% endif %}" style="cursor:pointer" onclick="location.href='{{ link }}'">
+      <td class="num">{% if obj.group_first %}{{ obj.group_no }}{% else %}<span class="exp-same">–</span>{% endif %}</td>
+      <td class="exp-party">{% include "core/_name_link.html" with name=obj.group_name %}</td>
+      <td class="exp-doc"><a href="{{ link }}">{{ obj.doc_no }}</a></td>
+      <td class="log-time">{{ obj.date|num }}</td>
+      <td><span class="alert-unit u-{{ obj.unit.code|slice:"-1:" }}">{{ obj.unit.code }}</span></td>
+      <td class="exp-wrap">{{ obj.category }}</td>
+      <td class="exp-wrap exp-soft">{{ obj.description }}</td>
+      <td class="exp-wrap">{{ obj.mode_label }}</td>
+      <td class="num">{{ obj.amount|num }}</td>
+      <td onclick="event.stopPropagation()">{% if obj.bill %}<a href="{{ obj.bill.url }}" target="_blank" class="btn btn-sm exp-bill is-in" title="View bill"><i class="bi bi-file-earmark-check"></i> View</a>
+        {% elif can_create %}<form method="post" enctype="multipart/form-data" action="{% url 'doc_action' dt.key obj.pk 'bill' %}" class="d-inline">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <label class="btn btn-sm exp-bill mb-0" title="Upload bill (PDF or photo)"><i class="bi bi-upload"></i> Upload
+            <input type="file" name="bill" accept=".pdf,image/*" capture="environment" hidden onchange="this.form.submit()"></label></form>
+        {% else %}<span class="text-muted small">None</span>{% endif %}</td>
+      <td class="exp-soft">{{ obj.get_status_display }}</td>
+      <td>{{ obj|list_status }}</td>
+      {% if row_actions %}<td class="text-nowrap no-print" style="cursor:default" onclick="event.stopPropagation()">
+        {% if edit_ok %}<a href="{% url 'doc_edit' dt.key obj.pk %}" class="btn btn-sm btn-outline-primary py-0" title="Edit" aria-label="Edit {{ obj }}"><i class="bi bi-pencil"></i></a>{% endif %}
+        {% if delete_ok %}<form method="post" class="d-inline" action="{% url 'doc_action' dt.key obj.pk 'delete' %}" data-confirm="Delete {{ obj }}? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0" title="Delete" aria-label="Delete {{ obj }}"><i class="bi bi-trash"></i></button></form>{% endif %}</td>{% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="{{ colspan }}" class="text-center text-muted py-4">No records.</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  <div class="alerts-foot">
+    <span>Showing {% if page.paginator.num_pages > 1 %}{{ page.start_index }}–{{ page.end_index }}{% else %}{{ page.paginator.count }}{% endif %} of {{ page.paginator.count }} expense voucher{{ page.paginator.count|pluralize }}</span>
+    {% if page.paginator.num_pages > 1 %}<span class="log-pager no-print">{% if page.has_previous %}<a href="?{{ request.GET.urlencode }}&amp;page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}{% if page.has_next %}<a class="ms-3" href="?{{ request.GET.urlencode }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}</span>{% endif %}
+    <span class="alerts-note">{{ parties }} part{{ parties|pluralize:"y,ies" }}{% if with_amounts %} · Total Rs {{ total|num }}{% endif %}</span>
+  </div>
+</div>
+{% endblock %}

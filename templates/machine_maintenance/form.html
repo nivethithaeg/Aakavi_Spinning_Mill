@@ -8,10 +8,10 @@
     {% include "core/_field.html" with field=form.department %}
   </div></div></div>
   {% with fs=lines %}
-  <div class="card mb-3"><div class="card-header">Machines</div><div class="card-body">
+  <div class="card acc-card reg-card toned mb-3" style="--m:var(--c-coral)"><div class="reg-head"><h2>Machines</h2></div><div class="card-body">
   {{ fs.management_form }}
   {% if fs.non_form_errors %}<div class="alert alert-danger py-1">{% for e in fs.non_form_errors %}{% if 'at least' in e %}Add at least one machine.{% else %}{{ e }}{% endif %}{% endfor %}</div>{% endif %}
-  <div class="table-responsive"><table class="table table-sm lines-table mb-1">
+  <div class="table-responsive"><table class="table lines-table acc-table mb-1">
     <thead><tr><th class="small">Machine No <span class="text-danger">*</span></th><th class="small">Department</th><th class="small">Category <span class="text-danger">*</span></th><th class="small">Status <span class="text-danger">*</span></th><th class="small">Description / remarks</th>{% if fs.can_delete %}<th class="small text-center">Remove</th>{% endif %}</tr></thead>
     <tbody id="{{ fs.prefix }}-body">
     {% for f in fs.forms %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}

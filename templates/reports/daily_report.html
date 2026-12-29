@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load erp %}
+{% block title %}Daily owner report{% endblock %}
+{% block content %}
+<header class="glance">
+  <div class="glance-top">
+    <div><h1>Daily owner report</h1><div class="glance-sub">{{ day|date:"l" }}, {{ day|num }} · every unit side by side</div></div>
+    <div class="glance-export no-print">
+      <a class="btn btn-sm x-excel" href="?date={{ day|date:'Y-m-d' }}&amp;export=xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      <a class="btn btn-sm x-pdf" href="?date={{ day|date:'Y-m-d' }}&amp;export=pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+      <a class="btn btn-sm x-csv" href="?date={{ day|date:'Y-m-d' }}&amp;export=csv"><i class="bi bi-filetype-csv"></i> CSV</a>
+      <button type="button" class="btn btn-sm x-print" onclick="window.print()" title="Print" aria-label="Print"><i class="bi bi-printer"></i></button>
+    </div>
+  </div>
+  <div class="glance-bar no-print">
+    <nav class="dash-seg" aria-label="Day">
+      <a href="?date={{ earlier|date:'Y-m-d' }}" title="{{ earlier|num }}"><i class="bi bi-chevron-left"></i> Previous</a>
+      {% for label, date, on in days %}<a href="?date={{ date|date:'Y-m-d' }}"{% if on %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+      {% if later %}<a href="?date={{ later|date:'Y-m-d' }}" title="{{ later|num }}">Next <i class="bi bi-chevron-right"></i></a>{% endif %}
+    </nav>
+    <form method="get" class="dash-range"><label for="repDate">Date</label>
+      <input type="date" class="form-control form-control-sm" id="repDate" name="date" value="{{ day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+      <button class="btn btn-sm rep-show">Show</button></form>
+  </div>
+</header>
+{% if cards %}<section class="glance-kpis exp-kpis rep-kpis" aria-label="Key figures">
+  {% for c in cards %}<a class="tile kpi" href="{{ c.url }}" style="--accent:var(--g-{{ c.tone }})">
+    <i class="bi {{ c.icon }} kpi-icon" aria-hidden="true"></i>
+    <div class="label">{{ c.label }}</div>
+    <div class="value">{{ c.value|default:"–" }}</div>
+    <div class="sub">{{ c.sub }}{% if c.change is not None %}<br><b>{% if c.change > 0 %}▲{% elif c.change < 0 %}▼{% endif %} {{ c.change }}%</b> vs day before{% endif %}</div>
+  </a>{% endfor %}
+</section>{% endif %}
+<div class="card rep-day"><div class="table-responsive"><table class="table table-hover owner-table no-cards">
+  <thead><tr><th>Item</th>{% for c in columns %}<th class="num">{{ c }}</th>{% endfor %}<th class="num">Total</th></tr></thead><tbody>
+  {% for title, rows in sections %}<tr class="rep-section"><td colspan="{{ width }}">{{ title }}</td></tr>
+    {% for r in rows %}<tr{% if r.strong %} class="is-strong"{% endif %}><td>{% if r.url %}<a href="{{ r.url }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td>
+      {% for v in r.values %}{% with forloop.counter0 as i %}<td class="num{% if v == "" %} is-blank{% endif %}" data-unit="{% for c in columns %}{% if forloop.counter0 == i %}{{ c }}{% endif %}{% endfor %}">{% if v is None %}<span class="text-muted" title="Not entered">–</span>{% elif v != "" %}{{ v|num:r.places }}{% endif %}</td>{% endwith %}{% endfor %}
+      <td class="num rep-total">{% if r.total is None %}<span class="text-muted" title="Not entered">–</span>{% else %}{{ r.total|num:r.places }}{% endif %}</td></tr>
+    {% endfor %}{% empty %}<tr><td colspan="{{ width }}" class="text-center text-muted py-4">No figures for your login.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="alerts-foot"><span>– means not entered for that day</span><span class="alerts-note">Month to date from 01-{{ day|date:"m-Y" }}</span></div>
+</div>
+{% if alerts is not None %}<section class="card rep-alerts">
+  <h2>Alerts <span>{{ alerts|length }}</span></h2>
+  <p>Wastage of {{ day|num }}. Stock and job-work alerts are as they stand now. <a href="{% url 'alerts' %}" class="no-print">All alerts</a></p>
+  {% if alerts %}<ul>{% for sev, area, msg, url in alerts %}<li><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div><b>{{ area }}</b><a href="{{ url }}">{{ msg }}</a></div></li>{% endfor %}</ul>
+  {% else %}<p class="rep-ok"><i class="bi bi-check-circle" aria-hidden="true"></i> No alerts.</p>{% endif %}
+</section>{% endif %}
+{% endblock %}

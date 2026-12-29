@@ -88,10 +88,14 @@ def packaging_list(request):
                       [[r.date, r.conversion_name, r.packaging_material, r.quantity, r.used, r.pending] for r in by_name(rows, "conversion_name", oldest_first=bool(g.get("name")))])
     params = g.copy()
     params.pop("page", None)
+    summary = [(m, n, sum(r.quantity for r in rows if r.packaging_material == m),
+                sum(r.pending for r in rows if r.packaging_material == m)) for m, n in PackagingMaterial.PER_BAG.items()]
+    look = {"Cone": ("blue", "bi-cone"), "Cone Cover": ("teal", "bi-shield-check"), "Sack": ("amber", "bi-bag")}
     return render(request, "conversion/packaging_list.html", {
+        "cards": [{"label": f"{m} pending", "value": pending, "sub": f"given {given:,} · {n} per bag" + (" · below zero" if pending < 0 else ""),
+                   "tone": "red" if pending < 0 else look[m][0], "icon": look[m][1]} for m, n, given, pending in summary],
         "title": "Packaging Materials", "page": grouped_page(rows, "conversion_name", g.get("page"), oldest_first=bool(g.get("name"))), "query": params.urlencode(),
-        "summary": [(m, n, sum(r.quantity for r in rows if r.packaging_material == m),
-                     sum(r.pending for r in rows if r.packaging_material == m)) for m, n in PackagingMaterial.PER_BAG.items()],
+        "summary": summary,
         "can_edit": has_perm(request.user, "conversion", "edit"), "can_delete": full_control(request.user),
     })
 

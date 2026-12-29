@@ -2,38 +2,37 @@
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1>{% include "core/_export.html" %}</div>
 <form method="post" action="{{ request.path }}" id="electricityForm" data-new="{% url 'electricity' %}">{% csrf_token %}
-  <div class="card mb-3" style="max-width:620px"><div class="card-body">
-    <div class="row g-2 align-items-center mb-3">
-      <label class="col-sm-6 col-form-label fw-semibold" for="overall">Overall consumptions till date:</label>
-      <div class="col-sm-6"><input id="overall" class="form-control total-box fw-bold text-end" readonly tabindex="-1" aria-live="polite">
-        <div class="form-text" id="overallNote"></div></div>
-    </div>
+  <div class="card reg-card toned tone-card is-purchase mb-3" style="--m:var(--c-amber)"><div class="reg-head"><h2>Consumption of a date</h2></div><div class="card-body">
     {{ form.non_field_errors }}
-    <div class="row g-2 align-items-center mb-2">
-      <label class="col-sm-6 col-form-label fw-semibold" for="{{ form.date.id_for_label }}">Date{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
-      <div class="col-sm-6">{{ form.date }}{{ form.date.errors }}</div>
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label small mb-1" for="overall">Overall consumptions till date:</label>
+        <input id="overall" class="form-control total-box fw-bold text-end" readonly tabindex="-1" aria-live="polite">
+        <div class="form-text" id="overallNote"></div></div>
+      <div class="col-md-6"><label class="form-label small mb-1" for="{{ form.date.id_for_label }}">Date{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
+        {{ form.date }}{{ form.date.errors }}
+        <div class="form-text" id="pickDate">Select a date to {% if can_edit %}enter{% else %}see{% endif %} Unit 1, Unit 2 and Unit 3.</div></div>
     </div>
-    <div id="unitBoxes" hidden>
-      {% for field in unit_fields %}
-      <div class="row g-2 align-items-center mb-2">
-        <label class="col-sm-6 col-form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
-        <div class="col-sm-6">{{ field }}{{ field.errors }}</div>
+    <div id="unitBoxes" class="mt-3" hidden>
+      <div class="row g-3">
+        {% for field in unit_fields %}
+        <div class="col-md-4"><label class="form-label small mb-1" for="{{ field.id_for_label }}">{{ field.label }}{% if can_edit %} <span class="text-danger">*</span>{% endif %}</label>
+          {{ field }}{{ field.errors }}</div>
+        {% endfor %}
       </div>
-      {% endfor %}
-      {% if can_edit %}<div class="text-end mt-3"><button class="btn btn-primary" id="saveElectricity">Save</button></div>{% endif %}
+      {% if can_edit %}<div class="text-end mt-3"><button class="btn log-go" id="saveElectricity">Save</button></div>{% endif %}
     </div>
-    <div class="small text-muted" id="pickDate">Select a date to {% if can_edit %}enter{% else %}see{% endif %} Unit 1, Unit 2 and Unit 3.</div>
   </div></div>
 </form>
-<form class="card card-body py-2 mb-2 filters no-print" method="get" style="max-width:900px"><div class="row g-2 align-items-end">
+<form class="card card-body filters log-filters acc-filters no-print" method="get"><div class="row g-2 align-items-end">
   <div class="col-auto"><label class="form-label small mb-0" for="f_from">From date</label><input id="f_from" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_to">To date</label><input id="f_to" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
-  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+  <div class="col-auto"><button class="btn btn-sm log-go">Filter</button> <a href="?" class="btn btn-sm log-clear">Clear</a></div>
 </div></form>
-<div class="card mb-3" style="max-width:900px"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle mb-0">
-  <thead><tr><th>Date</th><th class="num">Unit 1</th><th class="num">Unit 2</th><th class="num">Unit 3</th><th class="num">Total</th><th class="num">Overall till date</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead><tbody>
-  {% for e in entries %}<tr><td class="text-nowrap">{{ e.date|num }}</td><td class="num">{{ e.unit_1|num }}</td><td class="num">{{ e.unit_2|num }}</td><td class="num">{{ e.unit_3|num }}</td><td class="num fw-bold">{{ e.total|num }}</td><td class="num">{{ e.till_date|num }}</td>
-    {% if can_edit %}<td class="no-print text-nowrap"><a class="btn btn-sm btn-outline-primary py-0" href="?date={{ e.date|date:'Y-m-d' }}{% if dates %}&amp;{{ dates }}{% endif %}">Edit</a>
+<div class="card acc-card reg-card toned is-purchase mb-3" style="--m:var(--c-amber)"><div class="reg-head"><h2>Electricity register</h2><span class="cb-pill">{{ entries|length }} day{{ entries|length|pluralize }}</span></div>
+  <div class="table-responsive table-scroll"><table class="table table-hover align-middle list-table acc-table reg-table">
+  <thead><tr><th>Date</th><th class="num">Unit 1</th><th class="num">Unit 2</th><th class="num">Unit 3</th><th class="num">Total</th><th class="num">Overall till date</th>{% if can_edit %}<th class="text-end no-print">Actions</th>{% endif %}</tr></thead><tbody>
+  {% for e in entries %}<tr><td class="text-nowrap mono">{{ e.date|num }}</td><td class="num">{{ e.unit_1|num }}</td><td class="num">{{ e.unit_2|num }}</td><td class="num">{{ e.unit_3|num }}</td><td class="num fw-bold">{{ e.total|num }}</td><td class="num">{{ e.till_date|num }}</td>
+    {% if can_edit %}<td class="no-print text-nowrap text-end"><a class="btn btn-sm btn-outline-primary py-0" href="?date={{ e.date|date:'Y-m-d' }}{% if dates %}&amp;{{ dates }}{% endif %}">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'electricity_delete' e.pk %}" class="d-inline" data-confirm="Delete {{ e }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="7" class="text-center text-muted py-3">{% if filtered %}No entries between these dates.{% else %}No entries yet.{% endif %}</td></tr>{% endfor %}
   {% if entries %}<tr class="total"><td>Total ({{ entries|length }} day{{ entries|length|pluralize }})</td>{% for s in sums %}<td class="num">{{ s|num }}</td>{% endfor %}<td></td>{% if can_edit %}<td class="no-print"></td>{% endif %}</tr>{% endif %}

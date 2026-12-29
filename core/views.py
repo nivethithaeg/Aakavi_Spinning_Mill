@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from . import workflow
 from .exports import export
-from .grouping import by_name, grouped_page, only_name
+from .grouping import by_name, grouped_page, name_key, only_name
 from .forms import LineFormSet, formfield_callback, line_formset, model_form, prepare, style
 from . import roles
 from .models import Attachment, AuditLog, DocStatus, Unit, audit, full_control, get_profile, has_perm, user_unit_ids
@@ -152,7 +152,8 @@ def _fmt(v):
     return v
 
 
-def apply_filters(request, qs, model, filters, search, date_field):
+def apply_filters(request, qs, model, filters, search, date_field, skip=()):
+    """`skip`: filters left out, whatever the page asks for (the counts beside a filter are worked out without it)."""
     g = request.GET
     widgets = []
     for name in filters:
@@ -160,7 +161,7 @@ def apply_filters(request, qs, model, filters, search, date_field):
             f = model._meta.get_field(name)
         except Exception:
             continue
-        val = g.get(name, "")
+        val = "" if name in skip else g.get(name, "")
         if f.choices:
             opts = [(str(k), v) for k, v in f.choices]
         elif isinstance(f, models.BooleanField):
@@ -227,6 +228,41 @@ def _export_or_none(request, title, cols, objs):
     return None
 
 
+def _expense_cards(request, qs, with_amounts):
+    """Daily expenses: a card and a quick filter for all vouchers and for each payment status. `qs`: the vouchers the
+    other filters keep. Amounts are for those who see the total of the list."""
+    names = dict(qs.model.PAY_STATUS_CHOICES)
+    vouchers = [dict(status=st, amount=a, mode=mode, party=payee, unit=unit) for st, a, mode, payee, unit in
+                qs.order_by("unit__code", "payee").values_list("payment_status", "amount", "payment_mode", "payee", "unit__code")]
+    modes, chosen, link = dict(qs.model.MODE_CHOICES), request.GET.get("payment_status", ""), request.GET.copy()
+    for k in ("page", "payment_status", "export"):
+        link.pop(k, None)
+
+    def listed(values, most=3):
+        values = list(dict.fromkeys(values))
+        if len(values) > most:
+            return ", ".join(values[:most]) + f" +{len(values) - most} more"
+        return " & ".join([", ".join(values[:-1]), values[-1]] if len(values) > 1 else values)
+
+    cards = []
+    for key, label, tone, icon in (("", "Total vouchers", "indigo", "bi-receipt"), ("PAID", names["PAID"], "teal", "bi-check-circle"),
+                                   ("CHEQUE", names["CHEQUE"], "amber", "bi-cash-stack"), ("UNPAID", names["UNPAID"], "red", "bi-clipboard-x")):
+        found = [v for v in vouchers if not key or v["status"] == key]
+        n = len(found)
+        sub = f"{n} {'entry' if n == 1 else 'entries'}"
+        if found:
+            sub += {"": " across " + listed([v["unit"] for v in found]), "PAID": " via " + listed([modes[v["mode"]] for v in found]),
+                    "CHEQUE": " by cheque, yet to clear",
+                    "UNPAID": f" to pay ({listed([' '.join(v['party'].split()) for v in found], 2)})"}[key]
+        query = link.copy()
+        if key:
+            query["payment_status"] = key
+        cards.append(dict(label=label, chip=label if key else "All", tone=tone, icon=icon, count=n, sub=sub, on=key == chosen,
+                          link=query.urlencode(), amount=sum(v["amount"] for v in found) if with_amounts else None))
+    shown = [v for v in vouchers if not chosen or v["status"] == chosen]
+    return {"cards": cards, "parties": len({name_key(v["party"]) for v in shown}), "with_amounts": with_amounts}
+
+
 # ------------------------------------------------------------------ unit selector
 @require_POST
 def set_unit(request):
@@ -255,14 +291,22 @@ def doc_list(request, key):
              workflow.can_edit(request.user, o), workflow.can_delete(request.user, o)) for o in page]
     for o in page if dt.group_by else ():
         o.group_name = getattr(o, dt.group_by[1])
-    return render(request, "core/list.html", {
+    totals, extra = _amount_totals(request, qs, dt.model, columns), {}
+    if key == "expense":
+        every, _ = apply_filters(request, dt.model.objects.filter(dt.model.unit_scope_q(scope_ids(request))), dt.model, dt.filters,
+                                 dt.search, "date", skip=("payment_status",))
+        options, partial = request.name_options, getattr(request, "name_partial", False)
+        extra = _expense_cards(request, only_name(every, "payee", request), totals is not None)
+        extra["total"] = next((t for t in totals or () if t is not None), None)
+        request.name_options, request.name_partial = options, partial
+    return render(request, "expenses/expense_list.html" if key == "expense" else "core/list.html", {
         "dt": dt, "title": dt.plural, "columns": [c[0] for c in columns],
         "colspan": len(columns) + (2 if dt.group_by else 0) + (1 if full_control(request.user) else 0), "rows": rows, "page": page,
-        "group_label": dt.group_by[0] if dt.group_by else "", "totals": _amount_totals(request, qs, dt.model, columns),
+        "group_label": dt.group_by[0] if dt.group_by else "", "totals": totals,
         "bill_col": next((i for i, c in enumerate(columns) if c[0] == "Bill"), -1),
         "filters": widgets, "statuses": DocStatus.choices, "is_doc": True, "row_actions": full_control(request.user),
         "can_create": has_perm(request.user, dt.module, "edit"),
-        "create_url": reverse("doc_create", args=[key]),
+        "create_url": reverse("doc_create", args=[key]), **extra,
     })
 
 

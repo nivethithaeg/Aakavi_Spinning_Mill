@@ -1,7 +1,7 @@
 {{ fs.management_form }}
 {% if fs.non_form_errors %}<div class="alert alert-danger py-1">{{ fs.non_form_errors }}</div>{% endif %}
 <div class="table-responsive">
-<table class="table table-sm lines-table mb-1">
+<table class="table lines-table acc-table mb-1">
   <thead><tr>{% for f in fs.empty_form.visible_fields %}{% if f.name != 'DELETE' %}<th class="small">{{ f.label }}</th>{% endif %}{% endfor %}<th class="small">Remove</th></tr></thead>
   <tbody id="{{ fs.prefix }}-body">
   {% for form in fs.forms %}

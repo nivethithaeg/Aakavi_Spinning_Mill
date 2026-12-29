@@ -12,6 +12,7 @@ from core.dashboard import dashboard
 from core.inventory import inventory, inventory_transfers
 from core.masters import MASTERS, master_history
 from core.names import name_add
+from core.owner_report import owner_report, report_index
 from core.warm import SignIn
 from costing import views as costing
 from costing.per_kg_page import cost_per_kg
@@ -42,6 +43,8 @@ urlpatterns = [
     path("page/production-entries/", RedirectView.as_view(pattern_name="production_list")),
     path("page/wastage-entries/", RedirectView.as_view(pattern_name="wastage_entry_list")),
     path("page/daily-attendance-entry/", RedirectView.as_view(pattern_name="daily_attendance")),
+    path("page/reports/", report_index, name="report_index"),
+    path("page/daily-owner-report/", owner_report, name="owner_report"),
     path("page/<slug:slug>/", sales.page, name="page"),
     path("sales-record/", sales.sales_list, name="sales_list"),
     path("costing/conversion-cost/", costing.conversion_cost, name="conversion_cost"),

@@ -10,8 +10,8 @@ TOP = [  # label, module, url name, icon
     ("Dashboard", "dashboard", "home", "bi-speedometer2"),
     ("Alerts", "dashboard", "alerts", "bi-exclamation-triangle"),
     ("Activity log", "audit", "activity_log", "bi-clock-history"),
-    ("Reports", "reports", None, "bi-bar-chart"),
-    ("Daily owner report", "reports", None, "bi-file-earmark-text"),
+    ("Reports", "reports", "report_index", "bi-bar-chart"),
+    ("Daily owner report", "reports", "owner_report", "bi-file-earmark-text"),
 ]
 
 

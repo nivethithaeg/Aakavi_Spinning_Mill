@@ -1,22 +1,23 @@
 {% extends "base.html" %}{% load erp %}
 {% block content %}
-<div class="page-head"><h1>{{ title }}</h1>
+<div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}</div></div>
   <div class="d-flex gap-1 no-print">
     {% if can_edit %}<a href="{% url 'transfer_new' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New</a>{% endif %}
     {% include "core/_export.html" %}
   </div></div>
-<form class="card card-body py-2 mb-2 filters no-print" method="get"><div class="row g-2 align-items-end">
+<form class="card card-body filters log-filters acc-filters no-print" method="get"><div class="row g-2 align-items-end">
   <div class="col-auto"><label class="form-label small mb-0" for="f_dfrom">From date</label><input id="f_dfrom" type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_dto">To date</label><input id="f_dto" type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control form-control-sm"></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_from">From unit</label><select id="f_from" name="from_unit" class="form-select form-select-sm"><option value="">All</option>{% for code, label in units %}<option value="{{ code }}" {% if request.GET.from_unit == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_to">To unit</label><select id="f_to" name="to_unit" class="form-select form-select-sm"><option value="">All</option>{% for code, label in units %}<option value="{{ code }}" {% if request.GET.to_unit == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
   <div class="col-auto"><label class="form-label small mb-0" for="f_cat">Category</label><select id="f_cat" name="category" class="form-select form-select-sm"><option value="">All</option>{% for c in categories %}<option {% if request.GET.category == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
-  <div class="col-auto"><button class="btn btn-sm btn-secondary">Filter</button> <a href="?" class="btn btn-sm btn-link">Clear</a></div>
+  <div class="col-auto"><button class="btn btn-sm log-go">Filter</button> <a href="?" class="btn btn-sm log-clear">Clear</a></div>
 </div></form>
-<div class="card"><div class="table-responsive table-scroll"><table class="table table-sm table-hover align-middle">
-  <thead><tr><th>Date</th><th>From</th><th>To</th><th>Category</th><th class="num">Quantity</th><th>Reason</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
-  {% for o in page %}<tr><td class="text-nowrap">{{ o.date|num }}</td><td>{{ o.from_no }}</td><td>{{ o.to_no }}</td><td>{{ o.category_id }}{% if o.packaging_material %}<div class="small text-muted">{{ o.packaging_material }}</div>{% endif %}{% if o.count %}<div class="small text-muted">{{ o.count }}{% if o.bags %} · {{ o.bags }} bags{% endif %}</div>{% endif %}</td><td class="num">{{ o.quantity|num }}</td><td>{{ o.reason }}</td>
-    {% if can_edit %}<td class="text-nowrap no-print"><a href="{% url 'transfer_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
+<div class="card acc-card reg-card"><div class="reg-head"><h2>Transfer register</h2><span class="cb-pill">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}</span></div>
+  <div class="table-responsive table-scroll"><table class="table table-hover align-middle list-table acc-table reg-table">
+  <thead><tr><th>Date</th><th>From</th><th>To</th><th>Category</th><th class="num">Quantity</th><th>Reason</th>{% if can_edit %}<th class="text-end no-print">Actions</th>{% endif %}</tr></thead><tbody>
+  {% for o in page %}<tr><td class="text-nowrap mono">{{ o.date|num }}</td><td><span class="unit-pill u-{{ o.from_no }}">Unit {{ o.from_no }}</span></td><td><span class="reg-to"><i class="bi bi-arrow-right" aria-hidden="true"></i><span class="unit-pill u-{{ o.to_no }}">Unit {{ o.to_no }}</span></span></td><td>{{ o.category_id }}{% if o.packaging_material %}<div class="small text-muted">{{ o.packaging_material }}</div>{% endif %}{% if o.count %}<div class="small text-muted">{{ o.count }}{% if o.bags %} · {{ o.bags }} bags{% endif %}</div>{% endif %}</td><td class="num">{{ o.quantity|num }}</td><td>{% if o.reason %}<span class="reg-note">{{ o.reason }}</span>{% endif %}</td>
+    {% if can_edit %}<td class="text-nowrap text-end no-print"><a href="{% url 'transfer_edit' o.pk %}" class="btn btn-sm btn-outline-primary py-0">Edit</a>
       {% if can_delete %}<form method="post" action="{% url 'transfer_delete' o.pk %}" class="d-inline" data-confirm="Delete {{ o }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-danger py-0">Delete</button></form>{% endif %}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No records.</td></tr>{% endfor %}
   {% if page.object_list %}<tr class="total"><td colspan="4">Total ({{ page.paginator.count }} records)</td><td class="num">{{ total|num }}</td><td></td>{% if can_edit %}<td></td>{% endif %}</tr>{% endif %}

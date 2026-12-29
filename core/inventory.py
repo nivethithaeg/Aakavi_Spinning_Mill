@@ -193,7 +193,8 @@ def inventory(request):
         "title": "Inventory stock", "as_of": as_of, "materials": list(PER_BAG), "wastage_labels": list(WASTAGE.values()),
         "others": other_categories(), "bale_total": total(rows, "bale"), "stages": [(label, total(rows, name)) for name, label in STAGES.items()],
         "yarn_cards": [{"title": title, "color": color, "bags": yarn_total(rows, name)[1],
-                        "units": [(unit_no(u), s[name]) for u, s in rows if s[name]]}
-                       for title, name, color in (("Single yarn stock", "yarn", "blue"),
-                                                  ("Double yarn stock", "double", "violet"))],
+                        "icon": icon, "units": [(unit_no(u), s[name], s[name + "_bags"]) for u, s in rows]}
+                       for title, name, color, icon in (("Single yarn stock", "yarn", "blue", "bi-archive"),
+                                                        ("Double yarn stock", "double", "violet", "bi-layers"))],
+        "stage_units": [(label, total(rows, name), [(unit_no(u), s[name].value) for u, s in rows]) for name, label in STAGES.items()],
         "rows": [(unit_no(u), s, [s[m] for m in PER_BAG], [s[k] for k in WASTAGE], s["bought"]) for u, s in rows]})

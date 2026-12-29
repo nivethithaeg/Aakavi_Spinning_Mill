@@ -1,0 +1,2 @@
+{# Small graph of a dashboard tile. s: core.dashboard.spark(), or None #}
+{% if s %}<svg class="kpi-spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="{{ s.title }}"><title>{{ s.title }}</title><polygon points="0,30 {{ s.line }} 100,30"/><polyline points="{{ s.line }}"/></svg>{% endif %}

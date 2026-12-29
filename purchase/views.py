@@ -47,12 +47,14 @@ def purchase_list(request):
     params = g.copy()
     params.pop("page", None)
     page = grouped_page(qs, "supplier_id", g.get("page"), oldest_first=bool(g.get("name")))
+    categories = list(PurchaseCategory.objects.all())
+    tones = {c.name: i % 5 for i, c in enumerate(categories)}      # each category keeps one colour
     for o in page:
-        o.unit_no = unit_no(o.unit_id)
+        o.unit_no, o.tone = unit_no(o.unit_id), tones.get(o.category_id, 0)
     totals = qs.aggregate(payment=Sum("total_payment"), bag=Sum("bag"))
     return render(request, "purchase/list.html", {
         "title": "Purchase Orders", "page": page, "query": params.urlencode(), "totals": totals,
-        "units": [(u.code, unit_no(u.code)) for u in my_units(request)], "categories": PurchaseCategory.objects.all(), "items": Item.objects.all(),
+        "units": [(u.code, unit_no(u.code)) for u in my_units(request)], "categories": categories, "items": Item.objects.all(),
         "can_edit": has_perm(request.user, "purchase", "edit"), "can_delete": full_control(request.user),
     })
 

@@ -2,8 +2,9 @@
 {% block content %}
 <div class="page-head"><div><h1>{{ title }}</h1><div class="page-sub">Every user's username and role{% if can_edit %} · change another login's username or password{% else %} · read-only{% endif %}</div></div>
   {% include "core/_export.html" %}</div>
-<div class="card"><div class="table-responsive"><table class="table table-sm table-hover align-middle list-table login-table">
-  <thead><tr><th class="num">S.No</th><th>User</th><th>Username</th><th>Role</th><th>Units</th><th>Last log in</th><th>Status</th>{% if can_edit %}<th class="no-print"></th>{% endif %}</tr></thead>
+<div class="card acc-card reg-card toned" style="--m:var(--c-slate)"><div class="reg-head"><h2>User logins</h2><span class="cb-pill">{{ users|length }} user{{ users|length|pluralize }}</span></div>
+  <div class="table-responsive"><table class="table table-hover align-middle list-table acc-table reg-table login-table">
+  <thead><tr><th class="num">S.No</th><th>User</th><th>Username</th><th>Role</th><th>Units</th><th>Last log in</th><th>Status</th>{% if can_edit %}<th class="text-end no-print">Actions</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in users %}<tr class="{% if not r.user.is_active %}is-off{% endif %}{% if r.user.pk == changed %} just-changed{% endif %}">
     <td class="num">{{ forloop.counter }}</td>

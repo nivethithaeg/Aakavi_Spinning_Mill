@@ -1,0 +1,4 @@
+{% load erp %}{# The cards above a list: [{label, value, sub, tone, icon}] #}<section class="glance-kpis exp-kpis rep-kpis" aria-label="Key figures">
+  {% for c in cards %}<div class="tile kpi" style="--accent:var(--g-{{ c.tone }})"><i class="bi {{ c.icon }} kpi-icon" aria-hidden="true"></i>
+    <div class="label">{{ c.label }}</div><div class="value">{{ c.value|num:0 }}</div><div class="sub">{{ c.sub }}</div></div>
+  {% endfor %}</section>

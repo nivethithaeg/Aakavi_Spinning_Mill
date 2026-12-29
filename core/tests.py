@@ -789,6 +789,11 @@ class AccountsTests(SalesRecordTests):
             big = Expense.objects.get(amount=9000)
             self.assertEqual(big.status, "SUBMITTED")       # above the 5,000 approval limit
             self.client.post(f"/d/expense/{big.pk}/do/approve/")
+            page = self.client.get("/d/expense/?payment_status=PAID").context      # the cards count without that filter
+            self.assertEqual([(c["chip"], c["count"], c["amount"], c["on"]) for c in page["cards"]],
+                             [("All", 2, D("10200"), False), ("Paid", 0, 0, True), ("Cheque", 0, 0, False), ("Unpaid", 2, D("10200"), False)])
+            page = self.client.get("/d/expense/?payment_status=UNPAID&q=Lorry").context
+            self.assertEqual((page["parties"], page["total"], len(page["rows"])), (1, D("10200"), 2))
             for url in ("/d/expense/", "/d/expense/?export=xlsx", "/d/expense/?q=Lorry&payment_status=UNPAID",
                         f"/d/expense/{big.pk}/", f"/d/expense/{big.pk}/print/", f"/d/expense/{big.pk}/edit/",
                         "/accounts-report/payable/?export=pdf", "/accounts-report/payable/?as_of=bad", "/r/expcat/", "/r/expcat/new/"):
@@ -1176,6 +1181,11 @@ class ActivityLogTests(TestCase):
         self.assertEqual(rows[3]["item"], "User name typed: accounts")
         self.assertEqual(self.client.get("/activity-log/?action=CREATE&q=Activity+test").context["page"].paginator.count, 1)
         self.assertEqual(self.client.get("/activity-log/?export=csv").status_code, 200)
+        shown = self.client.get("/activity-log/?action=CREATE").context      # each Quick view button counts what it opens
+        self.assertEqual([on for *_, on in shown["quick"]].count(True), 1)
+        self.assertEqual(shown["quick"][0][1], sum(count for _, count, _, _ in shown["quick"][1:]))
+        for label, count, link, on in shown["quick"]:
+            self.assertEqual(self.client.get(f"/activity-log/?{link}").context["page"].paginator.count, count, label)
 
 
 class LoginsPageTests(TestCase):
@@ -2146,6 +2156,10 @@ class StockTests(TestCase):
         self.assertIn("stock not entered yet", AuditLog.objects.get(action="OVERRIDE", object_id=str(rec.pk)).note)
         self.assertContains(self.client.get("/alerts/"), "Unit 1, single yarn 50s: -1 kgs")
         self.assertContains(self.client.get("/alerts/"), 'href="/inventory/"')
+        page = self.client.get("/alerts/")
+        self.assertEqual(sum(count for _, count in page.context["areas"]), len(page.context["alerts"]))
+        self.assertIn(("1", True), [(r["unit"], r["stock"]) for r in page.context["rows"]])
+        self.assertRedirects(self.client.get("/alerts/?recalculate=1"), "/alerts/")
         # an edit that does not take more out is not stopped again
         self.client.post(f"/sales-record/{rec.pk}/edit/", dict(big, phone_number="9000000001", change_reason="x"))
         rec.refresh_from_db()
@@ -2396,3 +2410,44 @@ class StockTests(TestCase):
         self.assertEqual(got(page), [("1", 0, [None, 40, None]), ("2", 1, [None, 60, None])])
         self.assertEqual(got(self.client.get("/sales-record/?unit=U2&date_from=2026-12-15&date_to=2026-12-15")), [("2", 1, [60])])    # keeps its colour
         self.assertNotContains(self.client.get("/sales-record/?date_to=2020-01-01"), 'id="salesChart"')
+
+
+class ReportPagesTests(TestCase):
+    """Reports (the list) and the Daily owner report."""
+
+    client_class = ReasonClient
+    setUp = SalesRecordTests.setUp
+
+    def test_reports(self):
+        page = self.client.get("/page/reports/")
+        for group in page.context["groups"]:
+            for label, url, _ in group[3]:
+                for query in ("", "?export=xlsx", "?export=pdf"):       # the links beside each report
+                    self.assertEqual(self.client.get(url + query).status_code, 200, (label, query))
+        self.client.force_login(self.users["hr"])       # only the reports of the modules the login may open
+        shown = [r[0] for g in self.client.get("/page/reports/").context["groups"] for r in g[3]]
+        self.assertIn("Daily attendance", shown)
+        self.assertNotIn("Sales Record", shown)
+
+    def test_daily_owner_report(self):
+        from core.models import Unit
+        from spinning.models import ProductionEntry, WastageCategory, WastageDepartment, WastageEntry
+        Unit.objects.create(code="U2", name="Unit 2")
+        day = date(2026, 12, 15)
+        ProductionEntry.objects.create(date=day, unit_id="U1", count_id="2/42", spinning_kgs=520, autoconer_kgs=500, bags=10)
+        ProductionEntry.objects.create(date=date(2026, 12, 14), unit_id="U1", count_id="2/42", spinning_kgs=420, autoconer_kgs=400, bags=8)
+        WastageEntry.objects.create(date=day, unit_id="U1", department=WastageDepartment.objects.get_or_create(name="Carding")[0],
+                                    category=WastageCategory.objects.get_or_create(name="Soft")[0], kgs=20)
+        self.client.post("/sales-record/new/", dict(self.data, category="Wastage"))
+        page = self.client.get("/page/daily-owner-report/?date=2026-12-15")
+        rows = {r.label: r for _, lines in page.context["sections"] for r in lines}
+        self.assertEqual(rows["Yarn production (Autoconer kg)"].values, [500, None])     # unit 2: not entered, not 0
+        self.assertEqual((rows["Yarn production, month to date (kg)"].total, rows["Wastage % of yarn"].total), (900, 4))
+        self.assertEqual((rows["Sales (kg)"].total, rows["Invoices"].values), (D("100.5"), [1, 0]))
+        self.assertEqual([c["change"] for c in page.context["cards"] if c["label"] == "Yarn production"], [25.0])
+        self.assertContains(page, "15-12-2026, unit 1: wastage 20 kgs")
+        self.assertNotContains(self.client.get("/page/daily-owner-report/?date=2026-12-14"), "15-12-2026, unit 1: wastage")
+        for query in ("", "?date=bad", "?date=2099-01-01", "?export=xlsx", "?export=pdf", "?export=csv&date=2026-12-15"):
+            self.assertEqual(self.client.get("/page/daily-owner-report/" + query).status_code, 200, query)
+        self.client.force_login(self.users["hr"])       # no sales, no money
+        self.assertEqual([title for title, _ in self.client.get("/page/daily-owner-report/").context["sections"]], ["Staff"])

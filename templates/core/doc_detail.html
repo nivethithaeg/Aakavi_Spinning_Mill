@@ -57,7 +57,7 @@
 
 {% if lines %}
 <div class="card mb-3"><div class="card-header">{{ dt.line_title }}</div><div class="table-responsive">
-  <table class="table table-sm"><thead><tr><th>#</th>{% for c in line_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+  <table class="table acc-table"><thead><tr><th>#</th>{% for c in line_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
   {% for row in lines %}<tr><td>{{ forloop.counter }}</td>{% for v in row %}<td class="{% if v|isnum %}num{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endfor %}
   {% if totals %}<tr class="total"><td colspan="{{ line_cols|length|add:'-2' }}">Total (qty {{ totals.qty|num }})</td><td class="num">{{ totals.amount|num:2 }} + tax {{ totals.tax|num:2 }}</td><td class="num">{{ totals.total|num:2 }}</td></tr>{% endif %}
   </tbody></table></div></div>
@@ -67,11 +67,11 @@
 <div class="row g-3">
   <div class="col-lg-{% if ledger %}8{% else %}12{% endif %}">
     <div class="card"><div class="card-header">Stock ledger entries {% if not moves %}<span class="text-muted fw-normal">- none (stock changes only on posting)</span>{% endif %}</div>
-    {% if moves %}<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Unit</th><th>Type</th><th>Item</th><th>Count</th><th>Lot</th><th>Location</th><th>Party</th><th class="num">Qty</th><th class="num">Pkgs</th><th></th></tr></thead><tbody>
+    {% if moves %}<div class="table-responsive"><table class="table acc-table"><thead><tr><th>Date</th><th>Unit</th><th>Type</th><th>Item</th><th>Count</th><th>Lot</th><th>Location</th><th>Party</th><th class="num">Qty</th><th class="num">Pkgs</th><th></th></tr></thead><tbody>
       {% for m in moves %}<tr class="{% if m.is_reversal %}table-warning{% endif %}"><td>{{ m.date|num }}</td><td>{{ m.unit.code }}</td><td>{{ m.get_txn_type_display }}</td><td>{{ m.item }}</td><td>{{ m.count|default:"" }}</td><td>{{ m.lot }}</td><td>{{ m.get_location_display }}</td><td>{{ m.party|default:"" }}</td><td class="num {% if m.qty|neg %}neg{% endif %}">{{ m.qty|num }}</td><td class="num">{{ m.packages|num }}</td><td class="small text-muted">{% if m.is_reversal %}reversal{% endif %} {{ m.remarks }}</td></tr>{% endfor %}
     </tbody></table></div>{% endif %}</div>
   </div>
-  {% if ledger %}<div class="col-lg-4"><div class="card"><div class="card-header">Party ledger entries</div><table class="table table-sm"><thead><tr><th>Party</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+  {% if ledger %}<div class="col-lg-4"><div class="card"><div class="card-header">Party ledger entries</div><table class="table acc-table"><thead><tr><th>Party</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     {% for e in ledger %}<tr class="{% if e.is_reversal %}table-warning{% endif %}"><td>{{ e.party }}<div class="small text-muted">{{ e.get_entry_type_display }}{% if e.due_date %} · due {{ e.due_date|num }}{% endif %}</div></td><td class="num">{{ e.debit|num:2 }}</td><td class="num">{{ e.credit|num:2 }}</td></tr>{% endfor %}
   </tbody></table></div></div>{% endif %}
 </div>
